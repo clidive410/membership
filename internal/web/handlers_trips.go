@@ -26,9 +26,9 @@ import (
 // addresses (to chase a wrong or missing payment), and records deposits;
 // accepting, cancelling and the membership warnings are not theirs.
 //
-// Every action that emails a member (accepting them, recording their
-// deposit, resending either email) first shows the email and asks for
-// confirmation (confirmEmail). The portal has no JavaScript, so the
+// Every action that emails a member (accepting them, putting them on the
+// wait list, recording their deposit, resending an email) first shows the
+// email and asks for confirmation (confirmEmail). The portal has no JavaScript, so the
 // confirmation is a page: the same form posted again with confirm=1.
 
 func (s *Server) tripRoutes(r *mux.Router) {
@@ -372,28 +372,46 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 		fail("The trip is full. Raise the number of spaces, or put the member on the wait list.")
 		return
 	}
+	// Refuse what cannot work before asking to confirm an email for it.
+	existing, err := s.opt.Programmes.Bookings(r.Context(), t.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if slices.ContainsFunc(existing, func(b programmes.Booking) bool {
+		return b.MemberID == memberID && b.Status != programmes.StatusCancelled
+	}) {
+		fail(all[i].Name + " is already on this trip.")
+		return
+	}
+	if t.Cancelled() {
+		fail("This trip is cancelled.")
+		return
+	}
 	actor := principalFrom(r.Context()).Actor()
+	// Either way the member is emailed with the booking: show the email first.
 	var confirmed *mail.Message // the email the dive manager has seen and confirmed
-	if status == programmes.StatusApproved {
-		// The email goes out with the booking: show it first.
-		m, err := s.opt.Members.GetMember(r.Context(), memberID)
+	which, what, button := programmes.EmailApproved, "Accept %s on this trip", "Accept and send the email"
+	if status == programmes.StatusWaitlist {
+		which, what, button = programmes.EmailWaitlist, "Put %s on the wait list", "Add to the wait list and send the email"
+	}
+	m, err := s.opt.Members.GetMember(r.Context(), memberID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	preview := &programmes.Booking{EventID: t.ID, MemberID: m.ID, MemberName: m.FullName(), MemberEmail: m.Email1, Status: programmes.StatusCancelled,
+		MembershipExpiry: m.MembershipExpiry, BSACMemberID: m.BSACMemberID, BSACRenewalDue: m.BSACRenewalDue}
+	if preview.MemberEmail != "" {
+		msg, warning, err := s.bookingMessage(r, which, t, preview)
 		if err != nil {
 			s.serverError(w, r, err)
 			return
 		}
-		preview := &programmes.Booking{EventID: t.ID, MemberID: m.ID, MemberName: m.FullName(), MemberEmail: m.Email1, Status: status,
-			MembershipExpiry: m.MembershipExpiry, BSACMemberID: m.BSACMemberID, BSACRenewalDue: m.BSACRenewalDue}
-		if preview.MemberEmail != "" {
-			msg, warning, err := s.bookingMessage(r, programmes.EmailApproved, t, preview)
-			if err != nil {
-				s.serverError(w, r, err)
-				return
-			}
-			if !s.confirmEmail(w, r, t, preview.MemberName, "Accept "+preview.MemberName+" on this trip", "Accept and send the email", warning, msg) {
-				return
-			}
-			confirmed = &msg
+		if !s.confirmEmail(w, r, t, preview.MemberName, strings.Replace(what, "%s", preview.MemberName, 1), button, warning, msg) {
+			return
 		}
+		confirmed = &msg
 	}
 	b, err := s.opt.Programmes.AddBooking(r.Context(), actor, t.ID, memberID, status, note, s.opt.Now())
 	switch {
@@ -406,25 +424,26 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.serverError(w, r, err)
 	case status == programmes.StatusWaitlist:
-		s.tripRedirect(w, r, t, "booking-waitlisted")
+		s.tripRedirect(w, r, t, "booking-waitlisted"+s.emailConfirmed(r, t, b, programmes.EmailWaitlist, confirmed))
 	default:
-		s.tripRedirect(w, r, t, "booking-approved"+s.emailApproved(r, t, b, confirmed))
+		s.tripRedirect(w, r, t, "booking-approved"+s.emailConfirmed(r, t, b, programmes.EmailApproved, confirmed))
 	}
 }
 
-// emailApproved sends the "accepted" email that was confirmed for a booking
-// that has just been approved, and returns the flash suffix. Without a
-// confirmed email nothing is sent: the member had no email address when the
-// dive manager was asked.
-func (s *Server) emailApproved(r *http.Request, t *programmes.Trip, b *programmes.Booking, confirmed *mail.Message) string {
+// emailConfirmed sends the email that was confirmed for a booking that
+// has just been accepted or put on the wait list, and returns the flash
+// suffix. Without a confirmed email nothing is sent: the member had no
+// email address when the dive manager was asked.
+func (s *Server) emailConfirmed(r *http.Request, t *programmes.Trip, b *programmes.Booking, which string, confirmed *mail.Message) string {
 	if confirmed == nil {
 		return "-noaddress"
 	}
-	return s.sendBookingEmail(r, t, b, programmes.EmailApproved, *confirmed)
+	return s.sendBookingEmail(r, t, b, which, *confirmed)
 }
 
 // handleBookingStatus accepts a booking from the wait list (to=approved),
-// moves it back to the wait list or cancels it.
+// moves it (back) to the wait list, both of which email the member after
+// confirmation, or cancels it, which emails nobody.
 func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 	t, kind, acc, ok := s.loadTrip(w, r)
 	if !ok {
@@ -465,6 +484,20 @@ func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 			confirmed = &msg
 		}
 	}
+	// Moving someone to the wait list (back from accepted, or from
+	// cancelled) tells them too.
+	waitlisting := to == programmes.StatusWaitlist && b.Status != programmes.StatusWaitlist
+	if waitlisting && b.MemberEmail != "" && !t.Cancelled() {
+		msg, _, err := s.bookingMessage(r, programmes.EmailWaitlist, t, b)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		if !s.confirmEmail(w, r, t, b.MemberName, "Move "+b.MemberName+" to the wait list", "Move and send the email", "", msg) {
+			return
+		}
+		confirmed = &msg
+	}
 	changed, err := s.opt.Programmes.SetBookingStatus(r.Context(), principalFrom(r.Context()).Actor(), t.ID, b.ID, to, s.opt.Now())
 	switch {
 	case errors.Is(err, programmes.ErrFull):
@@ -489,8 +522,11 @@ func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	flash := map[string]string{programmes.StatusApproved: "booking-approved", programmes.StatusWaitlist: "booking-waitlisted",
 		programmes.StatusCancelled: "booking-cancelled"}[to]
-	if approving {
-		flash += s.emailApproved(r, t, b, confirmed)
+	switch {
+	case approving:
+		flash += s.emailConfirmed(r, t, b, programmes.EmailApproved, confirmed)
+	case waitlisting:
+		flash += s.emailConfirmed(r, t, b, programmes.EmailWaitlist, confirmed)
 	}
 	s.tripRedirect(w, r, t, flash)
 }

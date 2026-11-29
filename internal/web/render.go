@@ -271,7 +271,7 @@ var flashes = map[string]string{
 	"invite-sent":           "Invitation emailed: it carries a link to set a password, valid for 7 days.",
 	"trip-spaces":           "Number of spaces saved.",
 	"booking-unchanged":     "Nothing changed: this was already done.",
-	"booking-waitlisted":    "On the wait list. No email was sent.",
+	"booking-waitlisted":    "On the wait list, and the email telling them so has been sent.",
 	"booking-cancelled":     "Booking cancelled. No email was sent; a recorded deposit stays on record.",
 	"booking-approved":      "Accepted, and the email asking for the deposit has been sent.",
 	"deposit-paid":          "Deposit recorded, and the email confirming the place has been sent.",
@@ -301,17 +301,19 @@ var flashes = map[string]string{
 
 // flashErrors are fixed error messages selected by ?flash=.
 var flashErrors = map[string]string{
-	"booking-approved-noemail":   "Accepted, but the email could not be sent. Check the mail settings, then use \"Send again\" on the booking.",
-	"booking-approved-noaddress": "Accepted. No email was sent: this member has no email address on record.",
-	"deposit-paid-noemail":       "Deposit recorded, but the email could not be sent. Use \"Send again\" on the booking.",
-	"deposit-paid-noaddress":     "Deposit recorded. No email was sent: this member has no email address on record.",
-	"email-sent-noemail":         "The email could not be sent. Check the mail settings and try again.",
-	"self-lockout":               "You cannot remove your own admin access. Ask another admin to change it.",
-	"choose-role":                "Choose a role before sending an invitation.",
-	"link-conflict":              "This login or member record is already linked to another one. Fix the link with `membership user link` first.",
-	"no-email":                   "This member has no primary email address, so they cannot have a login.",
-	"bad-email":                  "Please enter a valid email address.",
-	"invite-failed":              "The access was saved, but the invitation email could not be sent. Check the mail settings and try again.",
+	"booking-waitlisted-noemail":   "On the wait list, but the email could not be sent. Check the mail settings and tell the member yourself.",
+	"booking-waitlisted-noaddress": "On the wait list. No email was sent: this member has no email address on record.",
+	"booking-approved-noemail":     "Accepted, but the email could not be sent. Check the mail settings, then use \"Send again\" on the booking.",
+	"booking-approved-noaddress":   "Accepted. No email was sent: this member has no email address on record.",
+	"deposit-paid-noemail":         "Deposit recorded, but the email could not be sent. Use \"Send again\" on the booking.",
+	"deposit-paid-noaddress":       "Deposit recorded. No email was sent: this member has no email address on record.",
+	"email-sent-noemail":           "The email could not be sent. Check the mail settings and try again.",
+	"self-lockout":                 "You cannot remove your own admin access. Ask another admin to change it.",
+	"choose-role":                  "Choose a role before sending an invitation.",
+	"link-conflict":                "This login or member record is already linked to another one. Fix the link with `membership user link` first.",
+	"no-email":                     "This member has no primary email address, so they cannot have a login.",
+	"bad-email":                    "Please enter a valid email address.",
+	"invite-failed":                "The access was saved, but the invitation email could not be sent. Check the mail settings and try again.",
 }
 
 // navFor maps a page template to its sidebar entry.

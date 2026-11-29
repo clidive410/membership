@@ -108,7 +108,7 @@ func TestTripPermissions(t *testing.T) {
 	}
 	// What the Treasurer sees: names, email addresses (to chase a payment) and deposits;
 	// no membership warnings, no way to add or accept.
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
 	body := e.do(t, "GET", trip, tess, nil).Body.String()
 	if !strings.Contains(body, "Eli Eel") || !strings.Contains(body, "eli@example.org") || strings.Contains(body, "Clidive membership ends") ||
 		strings.Contains(body, `name="member"`) || strings.Contains(body, "Accept…") {
@@ -177,8 +177,9 @@ func TestAcceptConfirmsTheEmail(t *testing.T) {
 	}
 }
 
-// The wait list sends nothing and needs no confirmation; accepting from it
-// does. A full trip refuses, and says how to make room.
+// Putting someone on the wait list emails them too, after the same
+// question, and so does accepting from it. A full trip refuses, and says how
+// to make room.
 func TestWaitlistFlow(t *testing.T) {
 	e := newTripEnv(t)
 	ada := e.fa.session("ada@example.org")
@@ -197,9 +198,27 @@ func TestWaitlistFlow(t *testing.T) {
 		t.Fatalf("third acceptance on two spaces: %d", w.Code)
 	}
 	before := len(e.fs.sent())
-	if add("Eli Eel", "waitlist", false) != 303 || add("Fay Fin", "waitlist", false) != 303 || len(e.fs.sent()) != before {
-		t.Fatal("the wait list must not ask or email")
+	// The first post only asks, showing the wait list email.
+	w = e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	if w.Code != 200 || e.bookingOf(5) != nil || len(e.fs.sent()) != before {
+		t.Fatalf("the wait list must ask first: %d", w.Code)
 	}
+	for _, want := range []string{"Put Eli Eel on the wait list", "You are number 1 on the wait list", "please do not pay a deposit", "Add to the wait list and send the email"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("wait list confirmation lacks %q", want)
+		}
+	}
+	// Eli is emailed; Fay has no address, so she is added without the question.
+	if add("Eli Eel", "waitlist", true) != 303 || add("Fay Fin", "waitlist", false) != 303 {
+		t.Fatal("adding to the wait list")
+	}
+	sent := e.fs.sent()
+	if len(sent) != before+1 || sent[before].To != "eli@example.org" || sent[before].ReplyTo != "ada@example.org" ||
+		!strings.Contains(sent[before].Subject, "you are on the wait list for Spain") || strings.Contains(sent[before].Text, "27SPAIN") ||
+		strings.Contains(sent[before].Text, "sort code") || !e.bookingOf(5).WaitlistEmailAt.Valid {
+		t.Fatalf("wait list email: %+v", sent[len(sent)-1])
+	}
+	before = len(e.fs.sent())
 	eli, fay := e.bookingOf(5), e.bookingOf(6)
 	if eli.WaitlistPosition.Int64 != 1 || fay.WaitlistPosition.Int64 != 2 {
 		t.Fatalf("order: %d %d", eli.WaitlistPosition.Int64, fay.WaitlistPosition.Int64)
@@ -240,11 +259,18 @@ func TestWaitlistFlow(t *testing.T) {
 		len(e.fs.sent()) != before+1 || fay.WaitlistPosition.Int64 != 1 {
 		t.Fatalf("confirmed acceptance: %d, %d emails", w.Code, len(e.fs.sent()))
 	}
-	// Back to the wait list and cancelling send nothing and ask nothing.
-	if w := e.do(t, "POST", status, ada, url.Values{"to": {"waitlist"}}); w.Code != 303 || eli.Status != programmes.StatusWaitlist || eli.WaitlistPosition.Int64 != 2 {
-		t.Errorf("back to the wait list: %d", w.Code)
+	// Back to the wait list asks and tells the member their place was released.
+	w = e.do(t, "POST", status, ada, url.Values{"to": {"waitlist"}})
+	if w.Code != 200 || eli.Status != programmes.StatusApproved || !strings.Contains(w.Body.String(), "Move Eli Eel to the wait list") ||
+		!strings.Contains(w.Body.String(), "that place has been released") || !strings.Contains(w.Body.String(), "You are number 2 on the wait list") {
+		t.Fatalf("moving back must ask first: %d", w.Code)
 	}
-	if w := e.do(t, "POST", status, ada, url.Values{"to": {"cancelled"}}); w.Code != 303 || eli.Status != programmes.StatusCancelled || len(e.fs.sent()) != before+1 {
+	if w := e.confirm(t, status, ada, url.Values{"to": {"waitlist"}}); w.Code != 303 || eli.Status != programmes.StatusWaitlist || eli.WaitlistPosition.Int64 != 2 ||
+		len(e.fs.sent()) != before+2 {
+		t.Errorf("back to the wait list: %d, %d emails", w.Code, len(e.fs.sent()))
+	}
+	// Cancelling sends nothing and asks nothing.
+	if w := e.do(t, "POST", status, ada, url.Values{"to": {"cancelled"}}); w.Code != 303 || eli.Status != programmes.StatusCancelled || len(e.fs.sent()) != before+2 {
 		t.Errorf("cancel: %d", w.Code)
 	}
 	if w := e.do(t, "POST", status, ada, url.Values{"to": {"deleted"}}); w.Code != 400 {
@@ -265,8 +291,9 @@ func TestDepositFlow(t *testing.T) {
 	e := newTripEnv(t)
 	ada, tess, bob := e.fa.session("ada@example.org"), e.fa.session("tess@example.org"), e.fa.session("bob@example.org")
 	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
 	dee, eli := e.bookingOf(4), e.bookingOf(5)
+	base := len(e.fs.sent()) // the acceptance and the wait list email
 	deposit := trip + "/bookings/" + itoa(dee.ID) + "/deposit"
 	if w := e.confirm(t, deposit, bob, url.Values{"paid_on": {"20/10/2026"}}); w.Code != 403 || dee.Paid() {
 		t.Fatalf("another member recording a deposit: %d", w.Code)
@@ -277,7 +304,7 @@ func TestDepositFlow(t *testing.T) {
 		}
 	}
 	w := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"20/10/2026"}})
-	if w.Code != 200 || dee.Paid() || len(e.fs.sent()) != 1 || !strings.Contains(w.Body.String(), "Record the deposit of Dee Diver, paid on 20/10/2026") ||
+	if w.Code != 200 || dee.Paid() || len(e.fs.sent()) != base || !strings.Contains(w.Body.String(), "Record the deposit of Dee Diver, paid on 20/10/2026") ||
 		!strings.Contains(w.Body.String(), "Your place is confirmed") {
 		t.Fatalf("recording a deposit must ask first: %d", w.Code)
 	}
@@ -286,12 +313,12 @@ func TestDepositFlow(t *testing.T) {
 		t.Fatalf("confirmed deposit: %d %q %+v", w.Code, w.Header().Get("Location"), dee)
 	}
 	sent := e.fs.sent()
-	if len(sent) != 2 || sent[1].To != "dee@example.org" || sent[1].ReplyTo != "ada@example.org" || !strings.Contains(sent[1].Subject, "deposit received") ||
-		!strings.Contains(sent[1].Text, "Your deposit of £200") || !strings.Contains(sent[1].Text, "about £150 is still to pay") {
+	if len(sent) != base+1 || sent[base].To != "dee@example.org" || sent[base].ReplyTo != "ada@example.org" || !strings.Contains(sent[base].Subject, "deposit received") ||
+		!strings.Contains(sent[base].Text, "Your deposit of £200") || !strings.Contains(sent[base].Text, "about £150 is still to pay") {
 		t.Fatalf("deposit email: %+v", sent[len(sent)-1])
 	}
 	// A new date is a correction: no question, no email.
-	if w := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"19/10/2026"}}); w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=deposit-updated" || len(e.fs.sent()) != 2 {
+	if w := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"19/10/2026"}}); w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=deposit-updated" || len(e.fs.sent()) != base+1 {
 		t.Errorf("changing the date: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	if w := e.confirm(t, trip+"/bookings/"+itoa(eli.ID)+"/deposit", tess, url.Values{"paid_on": {"20/10/2026"}}); w.Code != 422 || eli.Paid() {
@@ -302,7 +329,7 @@ func TestDepositFlow(t *testing.T) {
 	if !dee.Paid() || !strings.Contains(e.do(t, "GET", trip, tess, nil).Body.String(), "deposit on record, paid 19/10/2026") {
 		t.Error("a cancelled booking must keep its deposit record")
 	}
-	if w := e.do(t, "POST", deposit, tess, url.Values{"action": {"clear"}}); w.Code != 303 || dee.Paid() || len(e.fs.sent()) != 2 {
+	if w := e.do(t, "POST", deposit, tess, url.Values{"action": {"clear"}}); w.Code != 303 || dee.Paid() || len(e.fs.sent()) != base+1 {
 		t.Errorf("removing the record: %d", w.Code)
 	}
 }
@@ -427,7 +454,7 @@ func TestTreasurerOnATrip(t *testing.T) {
 	e := newTripEnv(t)
 	ada, tess := e.fa.session("ada@example.org"), e.fa.session("tess@example.org")
 	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
 	dee, eli := e.bookingOf(4), e.bookingOf(5)
 	deposit := trip + "/bookings/" + itoa(dee.ID) + "/deposit"
 	page := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"20/10/2026"}}).Body.String()
@@ -474,12 +501,12 @@ func TestAnotherTripsDiveManager(t *testing.T) {
 	e.fp.events = append(e.fp.events, programmes.Event{ID: 13, ProgrammeID: 1, StartsOn: day(2027, 6, 1).Time, Title: "Bob's trip",
 		Spaces: nid(5), Deposit: pounds(t, "50"), OrganiserMemberID: nid(2)})
 	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
 	dee, eli := itoa(e.bookingOf(4).ID), itoa(e.bookingOf(5).ID)
 	if w := e.do(t, "GET", "/trips/13", bob, nil); w.Code != 200 {
 		t.Fatalf("Bob on his own trip: %d", w.Code)
 	}
-	audit := len(e.fp.audit)
+	audit, emails := len(e.fp.audit), len(e.fs.sent())
 	for path, form := range map[string]url.Values{
 		// straight at Ada's trip: not his
 		"/trips/11":                              nil,
@@ -505,7 +532,7 @@ func TestAnotherTripsDiveManager(t *testing.T) {
 			t.Errorf("Bob %s %s: %d, want %d", method, path, w.Code, want)
 		}
 	}
-	if len(e.fp.audit) != audit || len(e.fs.sent()) != 1 {
+	if len(e.fp.audit) != audit || len(e.fs.sent()) != emails {
 		t.Errorf("Bob changed or sent something: %v", e.fp.audit[audit:])
 	}
 }
@@ -537,7 +564,7 @@ func TestBookingEdgeCases(t *testing.T) {
 
 	// Paid, back to the wait list, accepted again: the email does not ask for the deposit twice.
 	e.confirm(t, deposit, ada, url.Values{"paid_on": {"20/10/2026"}})
-	e.do(t, "POST", status, ada, url.Values{"to": {"waitlist"}})
+	e.confirm(t, status, ada, url.Values{"to": {"waitlist"}})
 	page := e.do(t, "POST", status, ada, url.Values{"to": {"approved"}}).Body.String()
 	if !strings.Contains(page, "already on record, so your place is confirmed") || strings.Contains(page, "Your place is not secured yet") ||
 		strings.Contains(page, "please pay your deposit") {
@@ -547,7 +574,7 @@ func TestBookingEdgeCases(t *testing.T) {
 	// A member archived since their booking was cancelled cannot be brought back.
 	e.do(t, "POST", status, ada, url.Values{"to": {"cancelled"}})
 	e.fm.members[4].DeletedAt = day(2026, 10, 1)
-	if w := e.do(t, "POST", status, ada, url.Values{"to": {"waitlist"}}); w.Code != 422 || dee.Status != programmes.StatusCancelled {
+	if w := e.confirm(t, status, ada, url.Values{"to": {"waitlist"}}); w.Code != 422 || dee.Status != programmes.StatusCancelled {
 		t.Errorf("bringing back an archived member: %d", w.Code)
 	}
 

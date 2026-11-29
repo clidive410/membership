@@ -282,6 +282,8 @@ integration tests, as the existing features.
 - A deposit record survives cancelling and the wait list, because the club keeps the money.
 - **Every action that sends an email is confirmed on a page that shows the email first** (requested
   2026-11-29), including "Send again".
+- A third email, "you are on the wait list" (requested 2026-11-29), when a member is put on the wait
+  list or moved back to it. Section 7 had left wait list emails out.
 - The trip page warns the dive manager when a member's Clidive membership or BSAC renewal ends before
   the trip's last day (the Booking Policy requires both); it does not block.
 - Dive managers reach their trips from a card on `/me`; only the roles have "Trips" in the sidebar.

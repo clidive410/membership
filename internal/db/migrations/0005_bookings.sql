@@ -25,6 +25,7 @@ CREATE TABLE programme_bookings (
   deposit_marked_by  VARCHAR(254) NOT NULL DEFAULT '',
   approved_email_at  DATETIME     NULL COMMENT 'when the "you are approved" email was last sent',
   paid_email_at      DATETIME     NULL COMMENT 'when the "deposit received" email was last sent',
+  waitlist_email_at  DATETIME     NULL COMMENT 'when the "you are on the wait list" email was last sent',
   created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

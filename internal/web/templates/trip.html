@@ -65,9 +65,9 @@
         <input class="form-control" id="note" name="note" maxlength="255" value="{{$d.Form.Get "note"}}" placeholder="Optional, e.g. boat handler"></div>
       <div class="col-md-4 d-flex gap-2">
         <button type="submit" name="as" value="approved" class="btn btn-primary">{{icon "check"}} Accept…</button>
-        <button type="submit" name="as" value="waitlist" class="btn btn-outline-secondary">Add to wait list</button></div>
+        <button type="submit" name="as" value="waitlist" class="btn btn-outline-secondary">Add to wait list…</button></div>
     </div>
-    <small class="form-hint mt-2">"Accept…" shows the email that asks the member for the deposit and sends it when you confirm. The wait list sends nothing.
+    <small class="form-hint mt-2">Both buttons first show the email the member will get, and send it when you confirm: "Accept…" asks for the deposit, "Add to wait list…" says they are on the list and should not pay yet.
       {{if not $d.PaymentDetailsSet}}<strong>The club's payment details are not set yet</strong>, so that email cannot say how to pay{{if permit .P "trips.payment_details"}}: <a href="{{url "/trips/payment-details"}}">set them</a>{{else}}; ask the Treasurer to set them{{end}}.{{end}}</small>
   </form>
 </section>
@@ -87,7 +87,7 @@
         {{if $b.MemberEmail}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/email"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <input type="hidden" name="email" value="{{if $b.Paid}}paid{{else}}approved{{end}}"><button type="submit" class="btn btn-sm btn-ghost-secondary text-nowrap">{{icon "mail"}} Send again…</button></form>{{end}}
         <form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/status"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <button type="submit" name="to" value="waitlist" class="btn btn-sm btn-outline-secondary text-nowrap">To wait list</button>
+          <button type="submit" name="to" value="waitlist" class="btn btn-sm btn-outline-secondary text-nowrap">To wait list…</button>
           <button type="submit" name="to" value="cancelled" class="btn btn-sm btn-outline-danger">Cancel</button></form>
       </div></td>{{end}}
     </tr>{{end}}</tbody>
@@ -127,7 +127,7 @@
         {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="action" value="clear">
           <button type="submit" class="btn btn-sm btn-ghost-secondary">Remove record</button></form>{{end}}</div>{{end}}</td>
       {{if $run}}<td class="text-end"><form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/status"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-        <button type="submit" name="to" value="waitlist" class="btn btn-sm btn-outline-secondary">{{icon "restore"}} Back to wait list</button></form></td>{{end}}
+        <button type="submit" name="to" value="waitlist" class="btn btn-sm btn-outline-secondary">{{icon "restore"}} Back to wait list…</button></form></td>{{end}}
     </tr>{{end}}</tbody>
   </table></div>
 </section>

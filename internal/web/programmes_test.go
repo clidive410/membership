@@ -1160,10 +1160,13 @@ func (f *fakeProgrammes) MarkEmailed(_ context.Context, id int64, which string, 
 	if b == nil {
 		return programmes.ErrNotFound
 	}
-	if which == programmes.EmailApproved {
+	switch which {
+	case programmes.EmailApproved:
 		b.ApprovedEmailAt = sql.NullTime{Time: now, Valid: true}
-	} else {
+	case programmes.EmailPaid:
 		b.PaidEmailAt = sql.NullTime{Time: now, Valid: true}
+	case programmes.EmailWaitlist:
+		b.WaitlistEmailAt = sql.NullTime{Time: now, Valid: true}
 	}
 	return nil
 }

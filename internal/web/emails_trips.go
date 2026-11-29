@@ -20,6 +20,9 @@ const BookingPolicyURL = "https://www.clidive.org/wp-content/uploads/2025/08/Boo
 var (
 	tripApprovedEmail = mustEmailTemplate("trip_approved", "")
 	tripDepositEmail  = mustEmailTemplate("trip_deposit", "")
+	// tripWaitlistEmail tells a member they are on the wait list: no place
+	// yet, nothing to pay.
+	tripWaitlistEmail = mustEmailTemplate("trip_waitlist", "")
 )
 
 // tripEmailData is the data of both trip emails.
@@ -34,7 +37,11 @@ type tripEmailData struct {
 	Balance        string // cost minus deposit, "" when unknown or nothing
 	// AlreadyPaid: the deposit is on record already (a member accepted
 	// again after a spell on the wait list), so nothing is asked for.
-	AlreadyPaid    bool
+	AlreadyPaid bool
+	// For the wait list email: the place on the list, and whether the
+	// member is coming back from being accepted.
+	Position       int64
+	WasAccepted    bool
 	PaymentDetails string   // the club's bank details, "" when not set
 	Issues         []string // membership problems (Booking.MembershipIssues)
 	PolicyURL      string
@@ -65,8 +72,11 @@ func tripDates(e *programmes.Event) string {
 	return e.StartsOn.Format(layout)
 }
 
-// tripMessage renders one of the booking emails (programmes.EmailApproved
-// or EmailPaid) for a booking on a trip. Replies go to the dive manager.
+// tripMessage renders one of the booking emails (programmes.EmailApproved,
+// EmailPaid or EmailWaitlist) for a booking on a trip. Replies go to the
+// dive manager. For the wait list email, b is the booking as it is before
+// the move: its place will be the end of the list, and it says so if the
+// member is losing an accepted place.
 func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, paymentDetails string) (mail.Message, error) {
 	e := &t.Event
 	first, _, _ := strings.Cut(strings.TrimSpace(b.MemberName), " ")
@@ -89,8 +99,12 @@ func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, paymen
 	if d.Deposit != "" && !d.AlreadyPaid && which == programmes.EmailApproved {
 		subject += ", please pay your deposit"
 	}
-	if which == programmes.EmailPaid {
+	switch which {
+	case programmes.EmailPaid:
 		tmpl, subject = tripDepositEmail, "Clidive trip: deposit received, your place on "+tripName(e)+" is confirmed"
+	case programmes.EmailWaitlist:
+		tmpl, subject = tripWaitlistEmail, "Clidive trip: you are on the wait list for "+tripName(e)
+		d.Position, d.WasAccepted = e.Waiting+1, b.Status == programmes.StatusApproved
 	}
 	msg, err := tmpl.message(b.MemberEmail, d)
 	if err != nil {

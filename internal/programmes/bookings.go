@@ -68,10 +68,10 @@ type Booking struct {
 	DepositPaidOn    sql.NullTime
 	DepositMarkedAt  sql.NullTime
 	DepositMarkedBy  string
-	// When the "you are approved" and "deposit received" emails were last
-	// sent for this booking.
-	ApprovedEmailAt, PaidEmailAt sql.NullTime
-	CreatedAt                    time.Time
+	// When the "you are approved", "deposit received" and "you are on the
+	// wait list" emails were last sent for this booking.
+	ApprovedEmailAt, PaidEmailAt, WaitlistEmailAt sql.NullTime
+	CreatedAt                                     time.Time
 }
 
 // MembershipIssues says what stands between the member and the Booking
@@ -105,7 +105,7 @@ func (b Booking) DaysUnpaid(now time.Time) int {
 
 const bookingCols = `b.id, b.event_id, b.member_id, COALESCE(TRIM(CONCAT(m.first_name, ' ', m.last_name)), ''), COALESCE(m.email1, ''),
 	b.status, b.waitlist_position, b.note, b.approved_at, b.approved_by, b.deposit_paid_on, b.deposit_marked_at, b.deposit_marked_by, b.created_at,
-	b.approved_email_at, b.paid_email_at, m.membership_expiry, m.bsac_member_id, m.bsac_renewal_due`
+	b.approved_email_at, b.paid_email_at, b.waitlist_email_at, m.membership_expiry, m.bsac_member_id, m.bsac_renewal_due`
 
 const bookingFrom = ` FROM programme_bookings b JOIN members m ON m.id = b.member_id`
 
@@ -113,7 +113,7 @@ func scanBooking(sc scanner) (Booking, error) {
 	var b Booking
 	err := sc.Scan(&b.ID, &b.EventID, &b.MemberID, &b.MemberName, &b.MemberEmail, &b.Status, &b.WaitlistPosition, &b.Note,
 		&b.ApprovedAt, &b.ApprovedBy, &b.DepositPaidOn, &b.DepositMarkedAt, &b.DepositMarkedBy, &b.CreatedAt,
-		&b.ApprovedEmailAt, &b.PaidEmailAt, &b.MembershipExpiry, &b.BSACMemberID, &b.BSACRenewalDue)
+		&b.ApprovedEmailAt, &b.PaidEmailAt, &b.WaitlistEmailAt, &b.MembershipExpiry, &b.BSACMemberID, &b.BSACRenewalDue)
 	return b, err
 }
 
@@ -548,15 +548,16 @@ func (s *Store) MemberBookings(ctx context.Context, memberID int64, from, now ti
 	return out, nil
 }
 
-// The two emails a booking can cause.
+// The emails a booking can cause.
 const (
 	EmailApproved = "approved" // accepted on the trip, please pay the deposit
 	EmailPaid     = "paid"     // deposit received, place confirmed
+	EmailWaitlist = "waitlist" // on the wait list, no place yet
 )
 
 // MarkEmailed records that one of the booking's emails was sent now.
 func (s *Store) MarkEmailed(ctx context.Context, bookingID int64, which string, now time.Time) error {
-	col := map[string]string{EmailApproved: "approved_email_at", EmailPaid: "paid_email_at"}[which]
+	col := map[string]string{EmailApproved: "approved_email_at", EmailPaid: "paid_email_at", EmailWaitlist: "waitlist_email_at"}[which]
 	if col == "" {
 		return errors.New("unknown booking email " + strconv.Quote(which))
 	}

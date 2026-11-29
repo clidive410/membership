@@ -494,14 +494,16 @@ asking for a place in the portal, which nothing does yet.
 - **Emails, always confirmed first.** Accepting a member sends "you are
   accepted, please pay your deposit" (amount, the trip's deposit code as
   reference, the payment details, a warning if a membership will have
-  lapsed); recording a deposit for the first time sends "deposit received,
-  your place is confirmed". Replies go to the dive manager. Every action
+  lapsed); putting a member on the wait list, or moving them back to it,
+  sends "you are on the wait list" (their number on it, no place yet, do
+  not pay); recording a deposit for the first time sends "deposit
+  received, your place is confirmed". Replies go to the dive manager. Every action
   that sends an email first shows a page with the email exactly as it will
   go out and does nothing until it is confirmed there; so does "Send
   again". The confirmation is tied to that exact email: if anything in it
   changed meanwhile (the payment details, say), the page is shown again,
-  and only the email that was shown is ever sent. The wait list, cancelling, changing a deposit date and undoing a
-  deposit send nothing. If sending fails the change stays and the page says
+  and only the email that was shown is ever sent. Cancelling, reordering the wait list, changing a deposit date and
+  undoing a deposit send nothing. If sending fails the change stays and the page says
   so. A member with no email address is accepted without an email, and the
   page says that too.
 - **Payment details** (`/trips/payment-details`, Treasurer, Diving Officer,
