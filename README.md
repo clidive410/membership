@@ -8,8 +8,8 @@ Infrastructure lives in [`clidive410/infra`](https://github.com/clidive410/infra
 - Committee admin UI: member list with search and type/status filters,
   create/edit/archive/restore, payment history, bulk payment management, CSV
   export and mailing-list email lists.
-- Roles: `admin` (webmaster/committee), `membership_manager`, `editor`
-  (website editor) and `member`.
+- Roles: `admin` (webmaster/committee), `membership_manager`,
+  `diving_officer`, `editor` (website editor) and `member`.
 - Members sign in with a single-use link emailed to their primary address
   and see their own record at `/me` (read-only). The committee signs in with
   a password (argon2id), set from an emailed invitation or reset link, so
@@ -26,6 +26,10 @@ Infrastructure lives in [`clidive410/infra`](https://github.com/clidive410/infra
 - Document library at `/documents` (public, members and committee
   documents in a folder tree), managed at `/admin/documents`; replaces the
   old WordPress WP-Filebase library (see [Documents](#documents)).
+- Programmes at `/admin/programmes`: the Diving Officer enters the dive
+  programme for a year, assigns a dive manager to each trip and releases
+  it at a set time; the WordPress site reads it from `/api/programmes`
+  (see [Programmes](#programmes)).
 - `migrate-legacy` imports the legacy `membership` tables idempotently.
 - `seed-dev` fills an empty scratch database with invented members for UI work.
 
@@ -52,6 +56,7 @@ internal/auth/          roles and permissions, argon2id, sessions, CSRF, login t
 internal/idp/           OpenID Connect provider: storage for zitadel/oidc, signing keys, clients, claims
 internal/legacy/        legacy field mapping and idempotent importer
 internal/documents/     document library: access rules, file storage, repository, WP-Filebase import
+internal/programmes/    programmes (dive, training) per year: kinds, events, release, copy to a new year
 internal/export/        CSV export and email-list formatting
 internal/mail/          SMTP sending (STARTTLS) of the sign-in emails
 internal/web/           handlers, middleware, page and email templates, Tabler CSS and overrides (embedded)
@@ -141,6 +146,7 @@ contents are trimmed of surrounding whitespace. If both are set, `NAME` wins.
 | `LEGACY_DB_DSN`  |                          | Default for `migrate-legacy -legacy-dsn`. |
 | `DOCUMENTS_DIR`  | `/srv/clidive/data/documents` (`./data/documents` with `LOG_FORMAT=text`) | Where document files are stored. Must not be under a web root; must be writable by the service user. Created at start if possible; if not, the error is logged and the portal still serves (uploads and downloads fail). |
 | `DOCUMENTS_MAX_UPLOAD_MB` | `50`            | Upload size limit for documents (1 to 2048). |
+| `PROGRAMME_API_TOKEN` | (none)              | Bearer token (at least 32 characters, usually `PROGRAMME_API_TOKEN_FILE` from a Swarm secret) with which the WordPress site reads the members view of the programme API and previews unreleased programmes. Unset: the API serves the public view only. |
 | `OIDC_ISSUER`    | (= `BASE_URL`)           | Optional. The OIDC issuer is always `BASE_URL`; a different value is logged and ignored. |
 | `OIDC_WORDPRESS_CLIENT_ID` | (none)         | When set, `serve` creates or updates this OIDC client after migrations (`membership oidc client ensure`); failures are logged, never fatal. |
 | `OIDC_WORDPRESS_CLIENT_SECRET` | (none)     | Its secret (at least 32 characters), usually `OIDC_WORDPRESS_CLIENT_SECRET_FILE` (Swarm secret). |
@@ -163,6 +169,7 @@ admins need not have one.
 | `admin`              | Everything: create, edit all fields, archive/restore, payments, CSV export, email lists, history, and portal access (logins and roles, `/admin/users`). |
 | `membership_manager` | View members; create members (all fields on the new-member form); edit membership fields (Clidive type/expiry/join date, BSAC details, query/notes) and club fields (qualifications, previous club, mailing lists and club roles); record and delete payments; bulk payments; view history. On existing records, personal fields are shown read-only. |
 | `member`             | Sign in with an emailed link and view their own record at `/me` (read-only), and members documents. No access to `/admin` (403). Granted automatically on the first link request. Self-service editing (own contact, address and emergency details only) is planned. |
+| `diving_officer`     | Diving Officer: create, edit and release the dive programme and assign the dive manager of each trip (`/admin/programmes`), plus members documents. No access to member records. Granted with the "Diving officer" checkbox in Portal access, or `membership user grant -role diving_officer`. The role is sent in the `roles` claim; WordPress treats it as a plain member. |
 | `editor`             | Website editor: no portal permission beyond their own record and members documents. It exists for the `roles` claim, which the WordPress site maps to its editor role. Granted with the "Website editor" checkbox in Portal access, or `membership user grant -role editor`. |
 
 A user's roles do not depend on how they signed in: a session started
@@ -175,7 +182,7 @@ rules use field groups (`internal/members/fields.go`): the server applies only
 the groups the user may edit, whatever the form contains.
 
 ```sh
-membership user invite -email someone@example.org -role admin|membership_manager|editor [-member-id 123]  # emails a set-password link
+membership user invite -email someone@example.org -role admin|membership_manager|diving_officer|editor [-member-id 123]  # emails a set-password link
 membership user set-password -email someone@example.org [-role admin]  # create/reset; reads stdin if not a terminal
 membership user grant  -email someone@example.org -role membership_manager
 membership user revoke -email someone@example.org -role admin
@@ -196,8 +203,9 @@ password is set and the last sign-in. Each member page also has a
 **Portal access** card for the login linked to the member, or else the
 login with the member's primary email (read-only for membership managers).
 
-Both offer one role select, a **Website editor** checkbox (the `editor`
-role, independent of the level) and two buttons:
+Both offer one role select, a **Website editor** and a **Diving officer**
+checkbox (the `editor` and `diving_officer` roles, independent of the
+level) and two buttons:
 
 - **Save** sets the access level:
   - `none` revokes every role, **disables** the login, ends all its
@@ -364,6 +372,86 @@ The service needs a bind mount for `DOCUMENTS_DIR`, e.g. the host directory
 image's user (`nonroot`, uid/gid 65532: `chown 65532:65532`), and included in
 the instance backups. Without it the portal works, but uploads fail and
 files would not survive a redeploy.
+
+## Programmes
+
+A programme is the dated list of events of one *kind* for one year: the
+2027 dive programme is the kind `dive` and the year 2027. Nothing in the
+schema, routes or API names a year or "dive":
+
+- **Another year** is "New programme" on `/admin/programmes`. Ticking
+  "Start from the previous year's entries" copies them with the dates
+  moved by whole weeks to the same weekdays (Sat 10 Oct 2026 becomes Sat
+  9 Oct 2027), deposit codes moved to the new year (`26SPAIN` to
+  `27SPAIN`), without status notes or cancelled entries. The copy is
+  never released.
+- **Another kind** is a row in `programme_kinds`: its labels ("Trip" or
+  "Course", "Dive manager" or "Contact") and the flags `uses_grade`,
+  `uses_bookings`, `uses_deposit`, `uses_checks` that decide which form
+  fields, columns and API fields exist. `dive` has all of them; `training`
+  is seeded with none, a plain list of courses. Who may manage a kind is
+  the permission `programmes.manage.<kind>` (`internal/auth/roles.go`):
+  `diving_officer` has `programmes.manage.dive`, admins manage every kind.
+
+An event (`programme_events`) has dates (the end date is optional),
+title, location, grade, spaces, cost, deposit, a free-text cost note,
+deposit code, details, a short status note ("Trip full") and its
+organiser, the **dive manager**: one current member, chosen by the Diving
+Officer. A dive manager is not a role. Deposit codes are unique; left
+empty on a new trip, one is made from the year and the location. A trip
+is cancelled, not deleted: it stays on the programme, marked cancelled.
+Every change is in the audit log.
+
+### Release
+
+A programme is invisible outside `/admin/programmes` until it is released,
+to members and to the WordPress site alike. Release is either
+
+- **timed**: "Release automatically at", entered in club time
+  (Europe/London) and stored in UTC, or
+- **by hand**: "Publish now".
+
+"Unpublish" withdraws it and clears the timer. "Preview" shows the
+programme as members and as the public will see it, before the release.
+
+### API for the website
+
+Read by the WordPress site, server to server. JSON, never cached
+(`Cache-Control: no-store`; the website caches for a minute).
+
+```
+GET /api/programmes/{kind}/{year}      e.g. /api/programmes/dive/2027
+GET /api/programmes/{kind}/current     the latest released year of the kind
+```
+
+| Request | Answer |
+|---------|--------|
+| No `Authorization` header | Public view: dates, title, location, grade, details, status note, cancelled, full, organiser name. |
+| `Authorization: Bearer <PROGRAMME_API_TOKEN>` | Members view: also spaces, spaces left, cost, deposit, cost note, deposit code, organiser email and the notes for members. |
+| Any other `Authorization` header | 401. |
+| Token and `?preview=1` | Members view of an unreleased programme (`"released": false`). WordPress sends it only for the people who may look early. |
+
+**A programme that is not released answers 404, exactly like one that does
+not exist**, in both views; a portal session cookie changes nothing. The
+only way to read it early is the token with `?preview=1`. The website
+decides which view its visitor may see (signed-in active member or not)
+and must never pass the members view, or the token, to a browser.
+
+```json
+{"kind": {"slug": "dive", "name": "Dive programme", "event_label": "Trip", "organiser_label": "Dive manager",
+          "uses_grade": true, "uses_bookings": true, "uses_deposit": true},
+ "year": 2027, "title": "Dive programme 2027", "view": "members", "released": true,
+ "released_at": "2026-12-05T20:30:00Z", "intro": "...", "members_notes": "...",
+ "events": [{"id": 1, "starts_on": "2027-10-09", "ends_on": "2027-10-11", "title": "Wrecks and pinnacles",
+             "location": "Spain", "grade": "SD", "details": "...", "cancelled": false, "full": false,
+             "organiser": {"name": "Ada Anchor", "email": "ada@example.org"},
+             "spaces": 10, "spaces_left": 10, "cost": "350.00", "deposit": "200.00", "deposit_code": "27SPAIN"}]}
+```
+
+Texts (`intro`, `members_notes`, `details`) are plain text with line
+breaks; the website escapes them. Bookings are not implemented yet, so
+`spaces_left` equals `spaces` and `full` is false unless a trip has 0
+spaces (see `docs/dive-programme-plan.md` for the next steps).
 
 ## Member sign-in (email links)
 

@@ -231,3 +231,6 @@ fieldset[disabled] .card-body { background: var(--tblr-bg-surface-secondary, #f9
 
 /* Document list: breadcrumb links in the card title look like links. */
 .card-title a { color: var(--tblr-link-color); }
+
+/* Programme texts are plain text: keep their line breaks. */
+.text-prewrap { white-space: pre-wrap; }

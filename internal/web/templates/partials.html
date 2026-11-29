@@ -60,6 +60,7 @@
   {{- if $v.Self}}
   <input type="hidden" name="access" value="{{$v.Current}}">
   {{- if $v.Editor}}<input type="hidden" name="editor" value="1">{{end}}
+  {{- if $v.DivingOfficer}}<input type="hidden" name="diving_officer" value="1">{{end}}
   <button type="submit" name="action" value="invite" class="btn btn-outline-secondary btn-sm">{{icon "mail"}} Send reset email</button>
   <small class="form-hint w-100">This is your own login: you cannot remove your own access. Ask another admin.</small>
   {{- else}}
@@ -67,6 +68,8 @@
     <select class="form-select form-select-sm" id="{{.ID}}" name="access">{{range $v.Levels}}<option value="{{.}}"{{if eq . $v.Current}} selected{{end}}>{{accessName .}}</option>{{end}}</select></div>
   <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="{{.ID}}-editor" name="editor" value="1"{{if $v.Editor}} checked{{end}}>
     <label class="form-check-label small" for="{{.ID}}-editor">Website editor</label></div>
+  <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="{{.ID}}-do" name="diving_officer" value="1"{{if $v.DivingOfficer}} checked{{end}}>
+    <label class="form-check-label small" for="{{.ID}}-do">Diving officer</label></div>
   <button type="submit" name="action" value="save" class="btn btn-primary btn-sm">{{icon "device-floppy"}} Save</button>
   <button type="submit" name="action" value="invite" class="btn btn-outline-secondary btn-sm">{{icon "mail"}} Send invite / reset email</button>
   {{- end}}
@@ -103,3 +106,6 @@
   {{if gt .Pager.Pages 1}}<div class="card-footer d-flex align-items-center"><span class="text-secondary small">{{.Pager.From}}–{{.Pager.To}} of {{.Pager.Total}}</span>{{template "pagination" .Pager}}</div>{{end}}
   {{else}}<div class="card-body text-secondary">{{.Empty}}</div>{{end}}
 </section>{{end}}
+
+{{/* progstate: a programme's release state (web.programmeState). */}}
+{{define "progstate"}}{{if .Released}}<span class="badge bg-green-lt">Released</span> <span class="text-secondary">since {{.At}}</span>{{else if .Scheduled}}<span class="badge bg-azure-lt">Scheduled</span> <span class="text-secondary">for {{.At}}</span>{{else}}<span class="badge bg-secondary-lt">Not released</span>{{end}}{{end}}

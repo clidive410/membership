@@ -52,6 +52,11 @@ type Config struct {
 	DocumentsDir string
 	// DOCUMENTS_MAX_UPLOAD_MB: upload size limit, default 50.
 	DocumentsMaxUploadMB int
+	// PROGRAMME_API_TOKEN (or _FILE): bearer token with which the club
+	// website reads the members view of the programme API and previews
+	// unreleased programmes. At least 32 characters. Empty: the API
+	// serves the public view only. Never log it.
+	ProgrammeAPIToken string
 }
 
 // DefaultDocumentsDir is DOCUMENTS_DIR's default.
@@ -295,6 +300,10 @@ func Load(getenv Getenv) (*Config, error) {
 	c.DocumentsMaxUploadMB, err = strconv.Atoi(get("DOCUMENTS_MAX_UPLOAD_MB", "50"))
 	if err != nil || c.DocumentsMaxUploadMB <= 0 || c.DocumentsMaxUploadMB > 2048 {
 		errs = append(errs, fmt.Errorf("DOCUMENTS_MAX_UPLOAD_MB must be a whole number of megabytes between 1 and 2048"))
+	}
+	c.ProgrammeAPIToken = get("PROGRAMME_API_TOKEN", "")
+	if n := len(c.ProgrammeAPIToken); n > 0 && n < 32 {
+		errs = append(errs, errors.New("PROGRAMME_API_TOKEN must be at least 32 characters"))
 	}
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, fmt.Errorf("LOG_FORMAT must be json or text"))

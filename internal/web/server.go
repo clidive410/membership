@@ -107,7 +107,16 @@ type Options struct {
 	DocumentFiles documents.Files
 	// MaxUploadBytes limits document uploads, default 50 MB.
 	MaxUploadBytes int64
-	Now            func() time.Time
+	// Programmes, when set, serves the programme administration
+	// (/admin/programmes) and the programme API (/api/programmes).
+	Programmes ProgrammeStore
+	// ProgrammeAPIToken is the bearer token that unlocks the members view
+	// and previews of the programme API. Empty: public view only.
+	ProgrammeAPIToken string
+	// Location is the club's time zone, in which release times are
+	// entered and shown. Default Europe/London.
+	Location *time.Location
+	Now      func() time.Time
 }
 
 // Server holds the HTTP handlers.
@@ -142,6 +151,14 @@ func New(opt Options) *Server {
 	}
 	if opt.MemberSessionTTL == 0 {
 		opt.MemberSessionTTL = 30 * 24 * time.Hour
+	}
+	if opt.Location == nil {
+		loc, err := time.LoadLocation("Europe/London")
+		if err != nil {
+			opt.Log.Error("no time zone data for Europe/London; using UTC", "err", err)
+			loc = time.UTC
+		}
+		opt.Location = loc
 	}
 	if opt.Mailer == nil {
 		opt.Mailer = mail.Unconfigured{}
@@ -230,6 +247,9 @@ func (s *Server) Handler() http.Handler {
 	route("POST", "/users/{uid}/access", auth.PermManageUsers, s.handleUserAccess)
 	if s.opt.Documents != nil {
 		s.documentRoutes(r, route)
+	}
+	if s.opt.Programmes != nil {
+		s.programmeRoutes(r, route)
 	}
 	admin.Use(s.requireSignIn, s.requirePermission(perms))
 
@@ -342,6 +362,8 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p.Can(auth.PermViewMembers):
 		dest = "/admin/members"
+	case p.Can(auth.PermViewProgrammes) && s.opt.Programmes != nil:
+		dest = "/admin/programmes"
 	case p != nil && p.MemberID != 0:
 		dest = "/me"
 	case p != nil && s.opt.Documents != nil:

@@ -35,6 +35,7 @@ import (
 	"github.com/clidive410/membership/internal/legacy"
 	"github.com/clidive410/membership/internal/mail"
 	"github.com/clidive410/membership/internal/members"
+	"github.com/clidive410/membership/internal/programmes"
 	"github.com/clidive410/membership/internal/web"
 )
 
@@ -192,23 +193,25 @@ func serve(ctx context.Context, args []string) error {
 	}
 
 	srv := web.New(web.Options{
-		Members:          memberStore,
-		Auth:             authStore,
-		Log:              log,
-		SessionSecret:    cfg.SessionSecret,
-		BasePath:         cfg.BasePath(),
-		CookieSecure:     cfg.CookieSecure,
-		CookieDomain:     cfg.CookieDomain,
-		SessionTTL:       cfg.SessionTTL,
-		MemberSessionTTL: cfg.MemberSessionTTL,
-		PublicURL:        cfg.BaseURL,
-		LoginReturnURL:   cfg.LoginReturnURL,
-		Mailer:           mailer,
-		TrustedProxies:   cfg.TrustedProxies,
-		OIDC:             provider,
-		Documents:        documents.NewStore(conn),
-		DocumentFiles:    documents.Files{Dir: cfg.DocumentsDir},
-		MaxUploadBytes:   int64(cfg.DocumentsMaxUploadMB) << 20,
+		Members:           memberStore,
+		Auth:              authStore,
+		Log:               log,
+		SessionSecret:     cfg.SessionSecret,
+		BasePath:          cfg.BasePath(),
+		CookieSecure:      cfg.CookieSecure,
+		CookieDomain:      cfg.CookieDomain,
+		SessionTTL:        cfg.SessionTTL,
+		MemberSessionTTL:  cfg.MemberSessionTTL,
+		PublicURL:         cfg.BaseURL,
+		LoginReturnURL:    cfg.LoginReturnURL,
+		Mailer:            mailer,
+		TrustedProxies:    cfg.TrustedProxies,
+		OIDC:              provider,
+		Documents:         documents.NewStore(conn),
+		DocumentFiles:     documents.Files{Dir: cfg.DocumentsDir},
+		MaxUploadBytes:    int64(cfg.DocumentsMaxUploadMB) << 20,
+		Programmes:        programmes.NewStore(conn),
+		ProgrammeAPIToken: cfg.ProgrammeAPIToken,
 	})
 	httpSrv := &http.Server{
 		Addr:              cfg.ListenAddr,

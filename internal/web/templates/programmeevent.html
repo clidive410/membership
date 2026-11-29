@@ -1,0 +1,61 @@
+{{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/admin/programmes"}}">Programmes</a> › <a href="{{.Data.Path}}">{{.Data.P.Title}}</a></div>{{end}}
+{{define "actions"}}<a class="btn btn-outline-secondary" href="{{.Data.Path}}">{{icon "arrow-left"}} Back to the programme</a>{{end}}
+
+{{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}{{$f := $d.Form}}{{$e := $d.Errors}}
+{{if $e}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>Please correct the highlighted fields.</div></div>{{end}}
+{{if $d.E.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This {{lower $k.EventLabel}} is cancelled. It stays on the programme, shown as cancelled.</div></div>{{end}}
+<form method="post" action="{{$d.Path}}/events{{if not $d.New}}/{{$d.E.ID}}{{end}}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <section class="card mb-3" aria-labelledby="what-h">
+    <div class="card-header"><h2 class="card-title" id="what-h">{{$k.EventLabel}}</h2></div>
+    <div class="card-body">
+      <div class="row">
+        {{template "input" (dict "ID" "starts_on" "Label" "From" "Value" ($f.Get "starts_on") "Err" $e.starts_on "Ph" "dd/mm/yyyy" "Max" 10 "Auto" "off" "Req" true "Col" "col-md-3")}}
+        {{template "input" (dict "ID" "ends_on" "Label" "To" "Value" ($f.Get "ends_on") "Err" $e.ends_on "Ph" "dd/mm/yyyy" "Max" 10 "Auto" "off" "Col" "col-md-3" "Hint" "Leave empty for a single day.")}}
+        {{template "input" (dict "ID" "location" "Label" "Location" "Value" ($f.Get "location") "Err" $e.location "Max" 255 "Col" "col-md-6")}}
+        {{template "input" (dict "ID" "title" "Label" (ifElse $k.UsesGrade "Dive type" "Course") "Value" ($f.Get "title") "Err" $e.title "Max" 255 "Req" true "Col" (ifElse $k.UsesGrade "col-md-9" "col-12"))}}
+        {{if $k.UsesGrade}}<div class="col-md-3 mb-3"><label class="form-label" for="grade">Grade</label>
+          <select class="form-select{{if $e.grade}} is-invalid{{end}}" id="grade" name="grade">{{$g := $f.Get "grade"}}<option value="">Not stated</option>{{range $d.Grades}}<option value="{{.}}"{{if eq . $g}} selected{{end}}>{{.}}</option>{{end}}</select>
+          {{with $e.grade}}<div class="invalid-feedback">{{.}}</div>{{end}}</div>{{end}}
+      </div>
+      <div class="mb-3"><label class="form-label" for="details">Details</label>
+        <textarea class="form-control{{if $e.details}} is-invalid{{end}}" id="details" name="details" rows="4">{{$f.Get "details"}}</textarea>
+        {{with $e.details}}<div class="invalid-feedback">{{.}}</div>{{end}}</div>
+      <div class="row">
+        {{template "input" (dict "ID" "status_note" "Label" "Status note" "Value" ($f.Get "status_note") "Err" $e.status_note "Max" 255 "Col" "col-12" "Hint" "Optional short line shown in bold, e.g. Trip full, waiting list in place.")}}
+      </div>
+    </div>
+  </section>
+  <section class="card mb-3" aria-labelledby="who-h">
+    <div class="card-header"><h2 class="card-title" id="who-h">{{$k.OrganiserLabel}}{{if or $k.UsesBookings $k.UsesDeposit}}, spaces and cost{{else}} and cost{{end}}</h2></div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-md-6 mb-3"><label class="form-label" for="organiser">{{$k.OrganiserLabel}}</label>
+          <input class="form-control{{if $e.organiser}} is-invalid{{end}}" id="organiser" name="organiser" list="organiser-list" value="{{$f.Get "organiser"}}" autocomplete="off" placeholder="Start typing a name" aria-describedby="organiser-hint"{{if $e.organiser}} aria-invalid="true"{{end}}>
+          <datalist id="organiser-list">{{range $d.Organisers}}<option value="{{.Name}}"></option>{{end}}</datalist>
+          {{with $e.organiser}}<div class="invalid-feedback">{{.}}</div>{{end}}
+          <small class="form-hint" id="organiser-hint">Type part of a member's first name or surname and pick them from the suggestions. Leave empty if not assigned yet. Their name is public; their email address is shown to signed-in members only.</small></div>
+        {{if $k.UsesBookings}}{{template "input" (dict "ID" "spaces" "Label" "Spaces" "Value" ($f.Get "spaces") "Err" $e.spaces "Mode" "numeric" "Max" 3 "Col" "col-md-2")}}{{end}}
+      </div>
+      <div class="row">
+        {{template "input" (dict "ID" "cost" "Label" "Cost (£)" "Value" ($f.Get "cost") "Err" $e.cost "Mode" "decimal" "Col" "col-md-2")}}
+        {{if $k.UsesDeposit}}{{template "input" (dict "ID" "deposit" "Label" "Deposit (£)" "Value" ($f.Get "deposit") "Err" $e.deposit "Mode" "decimal" "Col" "col-md-2")}}
+        {{template "input" (dict "ID" "deposit_code" "Label" "Deposit code" "Value" ($f.Get "deposit_code") "Err" $e.deposit_code "Max" 20 "Col" "col-md-3" "Hint" (ifElse $d.New "The payment reference. Leave empty to have one made from the year and location." "The payment reference members use."))}}{{end}}
+        {{template "input" (dict "ID" "cost_note" "Label" "Cost note" "Value" ($f.Get "cost_note") "Err" $e.cost_note "Max" 255 "Col" "col-md-5" "Hint" "Optional text beside or instead of the amount, e.g. Free, or plus flights.")}}
+      </div>
+    </div>
+    <div class="card-footer d-flex gap-2">
+      <button type="submit" class="btn btn-primary">{{icon "device-floppy"}} {{if $d.New}}Add to the programme{{else}}Save{{end}}</button>
+      <a class="btn btn-link" href="{{$d.Path}}">Cancel</a>
+    </div>
+  </section>
+</form>
+{{if not $d.New}}
+<form method="post" action="{{$d.Path}}/events/{{$d.E.ID}}/{{if $d.E.Cancelled}}restore{{else}}cancel{{end}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  {{if $d.E.Cancelled}}<button type="submit" class="btn btn-outline-secondary">{{icon "restore"}} Restore this {{lower $k.EventLabel}}</button>
+  {{else}}<button type="submit" class="btn btn-outline-danger">{{icon "x"}} Mark as cancelled</button>
+  <small class="form-hint">It stays on the programme, shown as cancelled. Nothing is deleted.</small>{{end}}
+</form>
+{{end}}
+{{end}}

@@ -97,3 +97,33 @@ func TestRolePermissions(t *testing.T) {
 		t.Error("admin should edit all groups")
 	}
 }
+
+// The Diving Officer and admins have a dive manager's rights on every
+// trip; a dive manager only on their own.
+func TestCanRunEvent(t *testing.T) {
+	const organiser = 7
+	for name, c := range map[string]struct {
+		p    *Principal
+		want bool
+	}{
+		"the dive manager":            {&Principal{MemberID: 7, Roles: []Role{RoleMember}}, true},
+		"another member":              {&Principal{MemberID: 8, Roles: []Role{RoleMember}}, false},
+		"diving officer":              {&Principal{MemberID: 8, Roles: []Role{RoleMember, RoleDivingOfficer}}, true},
+		"admin without member record": {&Principal{Roles: []Role{RoleAdmin}}, true},
+		"membership manager":          {&Principal{MemberID: 9, Roles: []Role{RoleMembershipManager}}, false},
+		"signed out":                  {nil, false},
+	} {
+		if got := c.p.CanRunEvent("dive", organiser); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	// Nobody assigned: a login without a member record is not "the organiser".
+	if (&Principal{Roles: []Role{RoleEditor}}).CanRunEvent("dive", 0) {
+		t.Error("an unassigned trip must not match a login without a member")
+	}
+	// The Diving Officer's reach is the dive programme, not other kinds.
+	do := &Principal{MemberID: 8, Roles: []Role{RoleDivingOfficer}}
+	if do.CanRunEvent("training", organiser) || !(&Principal{Roles: []Role{RoleAdmin}}).CanRunEvent("training", organiser) {
+		t.Error("kind scope")
+	}
+}
