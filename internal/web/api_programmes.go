@@ -49,16 +49,17 @@ type apiOrganiser struct {
 }
 
 type apiEvent struct {
-	ID         int64         `json:"id"`
-	StartsOn   string        `json:"starts_on"`         // YYYY-MM-DD
-	EndsOn     string        `json:"ends_on,omitempty"` // YYYY-MM-DD
-	Title      string        `json:"title"`
-	Location   string        `json:"location"`
-	Grade      string        `json:"grade,omitempty"`
-	Details    string        `json:"details"`
-	StatusNote string        `json:"status_note,omitempty"`
-	Full       bool          `json:"full"`
-	Organiser  *apiOrganiser `json:"organiser,omitempty"`
+	ID          int64         `json:"id"`
+	StartsOn    string        `json:"starts_on"`         // YYYY-MM-DD
+	EndsOn      string        `json:"ends_on,omitempty"` // YYYY-MM-DD
+	Title       string        `json:"title"`
+	Location    string        `json:"location"`
+	Grade       string        `json:"grade,omitempty"`
+	Details     string        `json:"details"`      // as typed (Markdown)
+	DetailsHTML string        `json:"details_html"` // rendered, safe to output
+	StatusNote  string        `json:"status_note,omitempty"`
+	Full        bool          `json:"full"`
+	Organiser   *apiOrganiser `json:"organiser,omitempty"`
 	// Members view only.
 	Spaces      *int64 `json:"spaces,omitempty"`
 	SpacesLeft  *int64 `json:"spaces_left,omitempty"`
@@ -69,15 +70,18 @@ type apiEvent struct {
 }
 
 type apiProgramme struct {
-	Kind         apiKind    `json:"kind"`
-	Year         int        `json:"year"`
-	Title        string     `json:"title"`
-	View         string     `json:"view"` // "public" or "members"
-	Released     bool       `json:"released"`
-	ReleasedAt   string     `json:"released_at,omitempty"` // RFC 3339, UTC
-	Intro        string     `json:"intro"`
-	MembersNotes string     `json:"members_notes,omitempty"` // members view
-	Events       []apiEvent `json:"events"`
+	Kind       apiKind `json:"kind"`
+	Year       int     `json:"year"`
+	Title      string  `json:"title"`
+	View       string  `json:"view"` // "public" or "members"
+	Released   bool    `json:"released"`
+	ReleasedAt string  `json:"released_at,omitempty"` // RFC 3339, UTC
+	Intro      string  `json:"intro"`                 // as typed (Markdown)
+	IntroHTML  string  `json:"intro_html"`            // rendered, safe to output
+	// Members view only.
+	MembersNotes     string     `json:"members_notes,omitempty"`
+	MembersNotesHTML string     `json:"members_notes_html,omitempty"`
+	Events           []apiEvent `json:"events"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -112,8 +116,9 @@ func int64Ptr(n int64) *int64 { return &n }
 func apiEventOf(e *programmes.Event, kind *programmes.Kind, membersView bool) apiEvent {
 	av := e.Availability()
 	out := apiEvent{ID: e.ID, StartsOn: e.StartsOn.Format(members.DateLayout), EndsOn: members.FormatDate(e.EndsOn), Title: e.Title,
-		Location: e.Location, Grade: e.Grade, Details: e.Details, StatusNote: e.StatusNote,
-		Full: kind.UsesBookings && av.Full()}
+		Location: e.Location, Grade: e.Grade, Details: e.Details, DetailsHTML: string(programmes.RenderMarkdown(e.Details)),
+		StatusNote: e.StatusNote,
+		Full:       kind.UsesBookings && av.Full()}
 	if e.OrganiserMemberID.Valid {
 		out.Organiser = &apiOrganiser{Name: e.OrganiserName}
 	}
@@ -181,13 +186,15 @@ func (s *Server) handleProgrammeAPI(w http.ResponseWriter, r *http.Request) {
 	out := apiProgramme{
 		Kind: apiKind{Slug: kind.Slug, Name: kind.Name, EventLabel: kind.EventLabel, OrganiserLabel: kind.OrganiserLabel,
 			UsesGrade: kind.UsesGrade, UsesBookings: kind.UsesBookings, UsesDeposit: kind.UsesDeposit},
-		Year: p.Year, Title: p.Title, View: "public", Released: released, Intro: p.Intro, Events: []apiEvent{},
+		Year: p.Year, Title: p.Title, View: "public", Released: released, Intro: p.Intro,
+		IntroHTML: string(programmes.RenderMarkdown(p.Intro)), Events: []apiEvent{},
 	}
 	if at := p.ReleasedAt(); released && at.Valid {
 		out.ReleasedAt = at.Time.UTC().Format(time.RFC3339)
 	}
 	if membersView {
 		out.View, out.MembersNotes = "members", p.MembersNotes
+		out.MembersNotesHTML = string(programmes.RenderMarkdown(p.MembersNotes))
 	}
 	for i := range events {
 		if events[i].Cancelled() {

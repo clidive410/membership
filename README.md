@@ -442,15 +442,22 @@ and must never pass the members view, or the token, to a browser.
 {"kind": {"slug": "dive", "name": "Dive programme", "event_label": "Trip", "organiser_label": "Dive manager",
           "uses_grade": true, "uses_bookings": true, "uses_deposit": true},
  "year": 2027, "title": "Dive programme 2027", "view": "members", "released": true,
- "released_at": "2026-12-05T20:30:00Z", "intro": "...", "members_notes": "...",
+ "released_at": "2026-12-05T20:30:00Z", "intro": "...", "intro_html": "<p>...</p>",
+ "members_notes": "...", "members_notes_html": "<p>...</p>",
  "events": [{"id": 1, "starts_on": "2027-10-09", "ends_on": "2027-10-11", "title": "Wrecks and pinnacles",
-             "location": "Spain", "grade": "SD", "details": "...", "full": false,
+             "location": "Spain", "grade": "SD", "details": "...", "details_html": "<p>...</p>", "full": false,
              "organiser": {"name": "Ada Anchor", "email": "ada@example.org"},
              "spaces": 10, "spaces_left": 10, "cost": "350.00", "deposit": "200.00", "deposit_code": "27SPAIN"}]}
 ```
 
-Texts (`intro`, `members_notes`, `details`) are plain text with line
-breaks; the website escapes them. Bookings are not implemented yet, so
+The texts (introduction, notes for members, trip details) are written in
+Markdown: bold, italic, links, lists; a web address on its own becomes a
+link and a single line break is kept. Each comes twice in the API: as
+typed (`intro`, `members_notes`, `details`) and rendered (`intro_html`,
+`members_notes_html`, `details_html`). The rendered HTML never contains
+HTML the author typed, scripts, images or links with a dangerous scheme
+(`programmes.RenderMarkdown`); the website still filters it to a short
+list of tags. The status note is plain text. Bookings are not implemented yet, so
 `spaces_left` equals `spaces` and `full` is false unless a trip has 0
 spaces (see `docs/dive-programme-plan.md` for the next steps).
 
