@@ -6,7 +6,7 @@
 {{else if .Deposit}}<p>To secure your place, please send the <strong>{{.Deposit}}</strong> deposit to the club account:</p>
 {{if .PaymentDetails}}<p style="white-space:pre-line">{{.PaymentDetails}}
 Ref: <strong>{{.Code}}</strong></p>{{else}}<p>Ref: <strong>{{.Code}}</strong><br>{{.Manager}} will tell you how to pay.</p>{{end}}
-<p>Please use the reference exactly as shown. <strong>Your place is not secured yet:</strong> places are not held while a deposit is outstanding. Once you have paid, reply to this email to let {{.Manager}}{{if .Treasurer}} and the Treasurer{{end}} know.</p>
+<p>Please use the reference exactly as shown. <strong>Your place is not secured yet:</strong> places are not held while a deposit is outstanding. Once you have paid, reply to this email to let {{.Manager}} know{{if .Treasurer}}, and cc the Treasurer (<a href="mailto:{{.Treasurer}}">{{.Treasurer}}</a>) in{{end}}.</p>
 {{else}}<p>No deposit is needed for this trip.</p>{{end}}
 {{if .Cost}}<p>The estimated cost of the trip is {{.Cost}}{{if .CostNote}} ({{.CostNote}}){{end}}.</p>{{end}}
 {{range .Issues}}<p><strong>Please note:</strong> {{.}}. You need current Clidive and BSAC membership to dive with the club; without BSAC membership you are not insured.</p>{{end}}

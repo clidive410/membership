@@ -12,7 +12,7 @@
         <small class="form-hint" id="value-hint">Quoted word for word under "please send the deposit to the club account", for example the account name, sort code and account number. The trip's own reference ("Ref: 27SPAIN") is added on the next line, so leave it out. Plain text; it is emailed to members, so write nothing that members should not have.</small></div>
       <div><label class="form-label" for="treasurer_email">Treasurer's email address</label>
         <input class="form-control" id="treasurer_email" name="treasurer_email" type="email" maxlength="254" value="{{$d.Set.TreasurerEmail}}" placeholder="name@example.org" aria-describedby="tr-hint">
-        <small class="form-hint" id="tr-hint">The email asks the member to reply once they have paid. With an address here, that reply goes to the dive manager and to this address. Empty: to the dive manager only.</small></div>
+        <small class="form-hint" id="tr-hint">The email asks the member to reply to the dive manager once they have paid. With an address here it also asks them to cc this address, as dive managers do by hand, and shows it. The portal itself sends the Treasurer nothing. (Some mail programs add the address to the reply on their own; many do not.) Empty: the member is asked to tell the dive manager only.</small></div>
     </div>
   </section>
   <section class="card mb-3" aria-labelledby="notes-h">

@@ -20,7 +20,7 @@ const DiveProgrammeURL = "https://www.clidive.org/diving/dive-programme/"
 // (/trips/payment-details).
 type tripEmailSettings struct {
 	PaymentDetails string // how to pay the club
-	TreasurerEmail string // also gets the member's reply to the acceptance email
+	TreasurerEmail string // the member is asked to cc it when they write that they have paid
 	Notes          string // general information at the end of the acceptance email; "" for DefaultAcceptedNotes
 }
 
@@ -75,12 +75,14 @@ type tripEmailData struct {
 	// member is coming back from being accepted.
 	Position       int64
 	WasAccepted    bool
-	PaymentDetails string        // the club's bank details, "" when not set
-	Issues         []string      // membership problems (Booking.MembershipIssues)
-	ProgrammeURL   string        // the dive programme page, which links the Booking Policy
-	Treasurer      bool          // replies also go to the Treasurer
-	Notes          string        // general information, as typed (Markdown)
-	NotesHTML      template.HTML // the same, rendered
+	PaymentDetails string   // the club's bank details, "" when not set
+	Issues         []string // membership problems (Booking.MembershipIssues)
+	ProgrammeURL   string   // the dive programme page, which links the Booking Policy
+	// Treasurer is the Treasurer's address, for the member to cc when they
+	// write that they have paid; "" when none is set.
+	Treasurer string
+	Notes     string        // general information, as typed (Markdown)
+	NotesHTML template.HTML // the same, rendered
 }
 
 // poundsText formats an amount as "£350" or "£45.50", "" when not set.
@@ -128,8 +130,9 @@ func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, set tr
 			d.Notes = DefaultAcceptedNotes
 		}
 		d.NotesHTML = programmes.RenderMarkdown(d.Notes)
-		// The member's "I have paid" goes to the Treasurer as well.
-		d.Treasurer = set.TreasurerEmail != "" && e.OrganiserEmail != ""
+		// The member is asked to cc the Treasurer on their "I have paid".
+		// Nothing is sent to the Treasurer by the portal.
+		d.Treasurer = set.TreasurerEmail
 	}
 	if e.Deposit.Valid && e.Deposit.Pence == 0 {
 		d.Deposit = "" // a deposit of nothing is no deposit
@@ -158,7 +161,10 @@ func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, set tr
 	msg.Subject = subject
 	if e.OrganiserEmail != "" {
 		msg.ReplyTo, msg.ReplyToName = e.OrganiserEmail, e.OrganiserName
-		if d.Treasurer {
+		if d.Treasurer != "" {
+			// Mail programs that honour a second Reply-To address fill it
+			// in on a plain reply; the others leave it to the member, who
+			// is given the address in the text.
 			msg.ReplyToAlso = []string{set.TreasurerEmail}
 		}
 	}

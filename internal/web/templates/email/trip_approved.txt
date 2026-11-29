@@ -21,7 +21,8 @@ Ref: {{.Code}}
 {{end}}
 Please use the reference exactly as shown. Your place is not secured yet:
 places are not held while a deposit is outstanding. Once you have paid,
-reply to this email to let {{.Manager}}{{if .Treasurer}} and the Treasurer{{end}} know.
+reply to this email to let {{.Manager}} know{{if .Treasurer}}, and cc the Treasurer
+({{.Treasurer}}) in{{end}}.
 {{else}}
 No deposit is needed for this trip.
 {{end}}{{if .Cost}}

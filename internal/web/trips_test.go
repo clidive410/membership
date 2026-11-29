@@ -164,7 +164,7 @@ func TestAcceptConfirmsTheEmail(t *testing.T) {
 	}
 	for _, want := range []string{"Hello Dee,", "great to have you on board", "Dive manager: Ada Anchor", "please send the £200 deposit to the club account",
 		"Clidive, sort code 00-00-00, account 12345678\nRef: 27SPAIN", "places are not held while a deposit is outstanding",
-		"reply to this email to let Ada Anchor know", "The estimated cost of the trip is £350", DiveProgrammeURL,
+		"reply to this email to let Ada Anchor know.", "The estimated cost of the trip is £350", DiveProgrammeURL,
 		// the standard information for accepted members
 		"If this is your first trip", "£3 per item per day, capped at £10 per day", "You remain fully liable for the cost until a replacement is found."} {
 		if !strings.Contains(sent[0].Text, want) {
@@ -421,7 +421,7 @@ func TestAcceptanceEmailSettings(t *testing.T) {
 	e.fp.settings[programmes.SettingTreasurerEmail] = "treasurer@example.org"
 	e.fp.settings[programmes.SettingAcceptedNotes] = "Gas fills are **£12** now.\n\n- bring a torch\n<script>alert(1)</script>"
 	page := e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}}).Body.String()
-	for _, want := range []string{"Ada Anchor &lt;ada@example.org&gt; and treasurer@example.org", "let Ada Anchor and the Treasurer know", "Gas fills are **£12** now."} {
+	for _, want := range []string{"Ada Anchor &lt;ada@example.org&gt; and treasurer@example.org", "let Ada Anchor know, and cc the Treasurer\n(treasurer@example.org) in", "Gas fills are **£12** now."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("confirmation page lacks %q", want)
 		}
@@ -433,6 +433,10 @@ func TestAcceptanceEmailSettings(t *testing.T) {
 	sent := e.fs.sent()
 	if len(sent) != 1 || sent[0].ReplyTo != "ada@example.org" || len(sent[0].ReplyToAlso) != 1 || sent[0].ReplyToAlso[0] != "treasurer@example.org" {
 		t.Fatalf("replies: %+v", sent)
+	}
+	// The portal itself sends the Treasurer nothing: one email, to the member.
+	if sent[0].To != "dee@example.org" || !strings.Contains(sent[0].HTML, `href="mailto:treasurer@example.org"`) {
+		t.Errorf("recipient and the Treasurer's address in the text: %+v", sent[0])
 	}
 	if !strings.Contains(sent[0].HTML, "<strong>£12</strong>") || !strings.Contains(sent[0].HTML, "<li>bring a torch</li>") || strings.Contains(sent[0].HTML, "<script>") {
 		t.Errorf("the information in the HTML email: %s", sent[0].HTML)
