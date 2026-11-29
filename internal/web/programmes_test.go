@@ -598,7 +598,7 @@ func TestProgrammeAPIReleaseGate(t *testing.T) {
 
 	// The website's preview for the Diving Officer: token and preview=1.
 	w, out := e.api(t, "/api/programmes/dive/2027?preview=1", apiToken)
-	if w.Code != 200 || out.Released || out.ReleasedAt != "" || out.View != "members" || len(out.Events) != 2 {
+	if w.Code != 200 || out.Released || out.ReleasedAt != "" || out.View != "members" || len(out.Events) != 1 {
 		t.Fatalf("preview: %d %+v", w.Code, out)
 	}
 
@@ -632,10 +632,11 @@ func TestProgrammeAPIViews(t *testing.T) {
 			t.Errorf("public view contains %q: %s", secret, w.Body)
 		}
 	}
-	if len(pub.Events) != 2 || pub.Events[0].Title != "Shakedown" || !pub.Events[0].Cancelled || pub.Events[0].Organiser != nil {
-		t.Fatalf("public events, by date: %+v", pub.Events)
+	// The cancelled Shakedown is off the programme, in every view.
+	if len(pub.Events) != 1 || strings.Contains(w.Body.String(), "Shakedown") || strings.Contains(w.Body.String(), "cancelled") {
+		t.Fatalf("public events: %s", w.Body)
 	}
-	if ev := pub.Events[1]; ev.StartsOn != "2027-10-09" || ev.EndsOn != "2027-10-11" || ev.Location != "Spain" || ev.Grade != "SD" ||
+	if ev := pub.Events[0]; ev.StartsOn != "2027-10-09" || ev.EndsOn != "2027-10-11" || ev.Location != "Spain" || ev.Grade != "SD" ||
 		ev.Details != "Cabo de Palos." || ev.Organiser == nil || ev.Organiser.Name != "Ada Anchor" || ev.Full {
 		t.Errorf("public event: %+v", ev)
 	}
@@ -644,7 +645,10 @@ func TestProgrammeAPIViews(t *testing.T) {
 	if w.Code != 200 || mem.View != "members" || mem.MembersNotes != "Pay the Treasurer with the deposit code." {
 		t.Fatalf("members: %d %+v", w.Code, mem)
 	}
-	ev := mem.Events[1]
+	if len(mem.Events) != 1 || strings.Contains(w.Body.String(), "Shakedown") {
+		t.Fatalf("members events: %s", w.Body)
+	}
+	ev := mem.Events[0]
 	if ev.Organiser.Email != "ada@example.org" || *ev.Spaces != 10 || *ev.SpacesLeft != 10 || ev.Cost != "350.00" || ev.Deposit != "200.00" || ev.DepositCode != "27SPAIN" {
 		t.Errorf("members event: %+v", ev)
 	}
@@ -782,5 +786,48 @@ func TestUKDates(t *testing.T) {
 		if _, err := parseUKDateTime(in, e.s.opt.Location); err == nil {
 			t.Errorf("parseUKDateTime(%q) accepted", in)
 		}
+	}
+}
+
+// A cancelled trip is taken off the programme: the API and the preview no
+// longer show it, the administration list still does, and restoring it
+// brings it back.
+func TestCancelledTripIsHidden(t *testing.T) {
+	e := newProgEnv(t)
+	e.fp.progs[0].PublishedAt = sql.NullTime{Time: fixedNow, Valid: true}
+	dora := e.fa.session("dora@example.org")
+	const path = "/admin/programmes/dive/2027"
+	shown := func(what string) (api, preview, list bool) {
+		t.Helper()
+		_, pub := e.api(t, "/api/programmes/dive/2027", "")
+		_, mem := e.api(t, "/api/programmes/dive/2027?preview=1", apiToken)
+		has := func(p apiProgramme) bool {
+			return slices.ContainsFunc(p.Events, func(ev apiEvent) bool { return ev.Title == what })
+		}
+		if has(pub) != has(mem) {
+			t.Fatalf("%s: public and members views disagree", what)
+		}
+		pv := strings.Contains(e.do(t, "GET", path+"/preview", dora, nil).Body.String(), what) ||
+			strings.Contains(e.do(t, "GET", path+"/preview?view=public", dora, nil).Body.String(), what)
+		return has(pub), pv, strings.Contains(e.do(t, "GET", path, dora, nil).Body.String(), what)
+	}
+	if api, preview, list := shown("Shakedown"); api || preview || !list {
+		t.Errorf("cancelled trip: api %v, preview %v, admin list %v", api, preview, list)
+	}
+	if api, preview, list := shown("Wrecks and pinnacles"); !api || !preview || !list {
+		t.Errorf("active trip: api %v, preview %v, admin list %v", api, preview, list)
+	}
+	if w := e.do(t, "POST", path+"/events/11/cancel", dora, url.Values{}); w.Code != 303 {
+		t.Fatalf("cancel: %d", w.Code)
+	}
+	if api, preview, list := shown("Wrecks and pinnacles"); api || preview || !list {
+		t.Errorf("after cancelling: api %v, preview %v, admin list %v", api, preview, list)
+	}
+	if _, pub := e.api(t, "/api/programmes/dive/2027", ""); len(pub.Events) != 0 {
+		t.Errorf("a programme with every trip cancelled should be empty, not missing: %+v", pub.Events)
+	}
+	e.do(t, "POST", path+"/events/12/restore", dora, url.Values{})
+	if api, preview, _ := shown("Shakedown"); !api || !preview {
+		t.Errorf("restored trip: api %v, preview %v", api, preview)
 	}
 }

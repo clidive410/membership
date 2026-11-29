@@ -13,7 +13,7 @@
       {{if $k.UsesDeposit}}<th scope="col">Deposit code</th>{{end}}<th scope="col">{{$k.OrganiserLabel}}</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>{{range $d.Events}}<tr id="event-{{.ID}}"{{if .Cancelled}} class="text-secondary"{{end}}>
       <td class="text-nowrap num">{{dayDate .StartsOn}}{{if .EndsOn.Valid}}<br>to {{dayDate .EndsOn.Time}}{{end}}</td>
-      <td><a href="{{$d.Path}}/events/{{.ID}}">{{.Title}}</a>{{if .Cancelled}} <span class="badge bg-red-lt">cancelled</span>{{end}}
+      <td><a href="{{$d.Path}}/events/{{.ID}}">{{.Title}}</a>{{if .Cancelled}} <span class="badge bg-red-lt" title="Not shown on the website">cancelled, hidden</span>{{end}}
         {{- with .Location}}<div class="small text-secondary">{{.}}</div>{{end}}
         {{- with .StatusNote}}<div class="small"><strong>{{.}}</strong></div>{{end}}</td>
       {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}

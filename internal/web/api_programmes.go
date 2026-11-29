@@ -29,6 +29,7 @@ import (
 //
 // A programme that is not released is 404 in both views, exactly like one
 // that does not exist, so nothing about it can leak before its release.
+// Cancelled events are left out: they exist only in the administration pages.
 // The one exception is ?preview=1 with the token, which the website sends
 // only for the people who may see a programme early.
 
@@ -56,7 +57,6 @@ type apiEvent struct {
 	Grade      string        `json:"grade,omitempty"`
 	Details    string        `json:"details"`
 	StatusNote string        `json:"status_note,omitempty"`
-	Cancelled  bool          `json:"cancelled"`
 	Full       bool          `json:"full"`
 	Organiser  *apiOrganiser `json:"organiser,omitempty"`
 	// Members view only.
@@ -112,7 +112,7 @@ func int64Ptr(n int64) *int64 { return &n }
 func apiEventOf(e *programmes.Event, kind *programmes.Kind, membersView bool) apiEvent {
 	av := e.Availability()
 	out := apiEvent{ID: e.ID, StartsOn: e.StartsOn.Format(members.DateLayout), EndsOn: members.FormatDate(e.EndsOn), Title: e.Title,
-		Location: e.Location, Grade: e.Grade, Details: e.Details, StatusNote: e.StatusNote, Cancelled: e.Cancelled(),
+		Location: e.Location, Grade: e.Grade, Details: e.Details, StatusNote: e.StatusNote,
 		Full: kind.UsesBookings && av.Full()}
 	if e.OrganiserMemberID.Valid {
 		out.Organiser = &apiOrganiser{Name: e.OrganiserName}
@@ -190,6 +190,9 @@ func (s *Server) handleProgrammeAPI(w http.ResponseWriter, r *http.Request) {
 		out.View, out.MembersNotes = "members", p.MembersNotes
 	}
 	for i := range events {
+		if events[i].Cancelled() {
+			continue // a cancelled event is off the programme, in both views and in previews
+		}
 		out.Events = append(out.Events, apiEventOf(&events[i], kind, membersView))
 	}
 	writeJSON(w, http.StatusOK, out)

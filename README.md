@@ -399,7 +399,8 @@ deposit code, details, a short status note ("Trip full") and its
 organiser, the **dive manager**: one current member, chosen by the Diving
 Officer. A dive manager is not a role. Deposit codes are unique; left
 empty on a new trip, one is made from the year and the location. A trip
-is cancelled, not deleted: it stays on the programme, marked cancelled.
+is cancelled, not deleted: it disappears from the programme (API, website
+and preview) and stays in the administration list, where it can be restored.
 Every change is in the audit log.
 
 ### Release
@@ -426,7 +427,7 @@ GET /api/programmes/{kind}/current     the latest released year of the kind
 
 | Request | Answer |
 |---------|--------|
-| No `Authorization` header | Public view: dates, title, location, grade, details, status note, cancelled, full, organiser name. |
+| No `Authorization` header | Public view: dates, title, location, grade, details, status note, full, organiser name. Cancelled events are left out of both views. |
 | `Authorization: Bearer <PROGRAMME_API_TOKEN>` | Members view: also spaces, spaces left, cost, deposit, cost note, deposit code, organiser email and the notes for members. |
 | Any other `Authorization` header | 401. |
 | Token and `?preview=1` | Members view of an unreleased programme (`"released": false`). WordPress sends it only for the people who may look early. |
@@ -443,7 +444,7 @@ and must never pass the members view, or the token, to a browser.
  "year": 2027, "title": "Dive programme 2027", "view": "members", "released": true,
  "released_at": "2026-12-05T20:30:00Z", "intro": "...", "members_notes": "...",
  "events": [{"id": 1, "starts_on": "2027-10-09", "ends_on": "2027-10-11", "title": "Wrecks and pinnacles",
-             "location": "Spain", "grade": "SD", "details": "...", "cancelled": false, "full": false,
+             "location": "Spain", "grade": "SD", "details": "...", "full": false,
              "organiser": {"name": "Ada Anchor", "email": "ada@example.org"},
              "spaces": 10, "spaces_left": 10, "cost": "350.00", "deposit": "200.00", "deposit_code": "27SPAIN"}]}
 ```

@@ -3,7 +3,7 @@
 
 {{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}{{$f := $d.Form}}{{$e := $d.Errors}}
 {{if $e}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>Please correct the highlighted fields.</div></div>{{end}}
-{{if $d.E.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This {{lower $k.EventLabel}} is cancelled. It stays on the programme, shown as cancelled.</div></div>{{end}}
+{{if $d.E.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This {{lower $k.EventLabel}} is cancelled: it is not shown on the programme, to members or the public. You can restore it below.</div></div>{{end}}
 <form method="post" action="{{$d.Path}}/events{{if not $d.New}}/{{$d.E.ID}}{{end}}" novalidate>
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <section class="card mb-3" aria-labelledby="what-h">
@@ -54,8 +54,8 @@
 <form method="post" action="{{$d.Path}}/events/{{$d.E.ID}}/{{if $d.E.Cancelled}}restore{{else}}cancel{{end}}">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   {{if $d.E.Cancelled}}<button type="submit" class="btn btn-outline-secondary">{{icon "restore"}} Restore this {{lower $k.EventLabel}}</button>
-  {{else}}<button type="submit" class="btn btn-outline-danger">{{icon "x"}} Mark as cancelled</button>
-  <small class="form-hint">It stays on the programme, shown as cancelled. Nothing is deleted.</small>{{end}}
+  {{else}}<button type="submit" class="btn btn-outline-danger">{{icon "x"}} Cancel this {{lower $k.EventLabel}}</button>
+  <small class="form-hint">It is taken off the programme: the website no longer shows it, to members or the public. Nothing is deleted; it stays in the list here and you can restore it.</small>{{end}}
 </form>
 {{end}}
 {{end}}

@@ -375,6 +375,8 @@ func (s *Server) handleProgrammePreview(w http.ResponseWriter, r *http.Request) 
 		s.serverError(w, r, err)
 		return
 	}
+	// Like the website, the preview leaves out cancelled events.
+	events = slices.DeleteFunc(events, func(e programmes.Event) bool { return e.Cancelled() })
 	s.render(w, r, http.StatusOK, "programmepreview", p.Title, previewData{Kind: kind, P: p, Path: s.url(programmePath(p)),
 		State: s.stateOf(p), Members: r.URL.Query().Get("view") != "public", Events: events})
 }
