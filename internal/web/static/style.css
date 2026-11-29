@@ -234,3 +234,7 @@ fieldset[disabled] .card-body { background: var(--tblr-bg-surface-secondary, #f9
 
 /* Programme texts are plain text: keep their line breaks. */
 .text-prewrap { white-space: pre-wrap; }
+
+/* Rendered Markdown (programme texts): no gap after the last paragraph or list. */
+.markdown > :last-child { margin-bottom: 0; }
+.markdown ul, .markdown ol { padding-left: 1.25rem; }

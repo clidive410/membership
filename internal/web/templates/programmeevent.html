@@ -19,8 +19,9 @@
           {{with $e.grade}}<div class="invalid-feedback">{{.}}</div>{{end}}</div>{{end}}
       </div>
       <div class="mb-3"><label class="form-label" for="details">Details</label>
-        <textarea class="form-control{{if $e.details}} is-invalid{{end}}" id="details" name="details" rows="4">{{$f.Get "details"}}</textarea>
-        {{with $e.details}}<div class="invalid-feedback">{{.}}</div>{{end}}</div>
+        <textarea class="form-control{{if $e.details}} is-invalid{{end}}" id="details" name="details" rows="4" aria-describedby="details-hint">{{$f.Get "details"}}</textarea>
+        {{with $e.details}}<div class="invalid-feedback">{{.}}</div>{{end}}
+        <small class="form-hint" id="details-hint">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://…)</code>, lines starting with <code>-</code> for a list. A web address on its own becomes a link. HTML tags are not shown.</small></div>
       <div class="row">
         {{template "input" (dict "ID" "status_note" "Label" "Status note" "Value" ($f.Get "status_note") "Err" $e.status_note "Max" 255 "Col" "col-12" "Hint" "Optional short line shown in bold, e.g. Trip full, waiting list in place.")}}
       </div>

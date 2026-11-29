@@ -39,11 +39,11 @@
         <div class="mb-3"><label class="form-label" for="intro">Introduction</label>
           <textarea class="form-control{{if $e.intro}} is-invalid{{end}}" id="intro" name="intro" rows="4" aria-describedby="intro-hint">{{$d.P.Intro}}</textarea>
           {{with $e.intro}}<div class="invalid-feedback">{{.}}</div>{{end}}
-          <small class="form-hint" id="intro-hint">Shown above the list to everyone, members or not. Plain text.</small></div>
+          <small class="form-hint" id="intro-hint">Shown above the list to everyone, members or not. Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://…)</code>, lines starting with <code>-</code> for a list. A web address on its own becomes a link. HTML tags are not shown.</small></div>
         <div class="mb-3"><label class="form-label" for="members_notes">Notes for members</label>
           <textarea class="form-control{{if $e.members_notes}} is-invalid{{end}}" id="members_notes" name="members_notes" rows="6" aria-describedby="mn-hint">{{$d.P.MembersNotes}}</textarea>
           {{with $e.members_notes}}<div class="invalid-feedback">{{.}}</div>{{end}}
-          <small class="form-hint" id="mn-hint">Shown only to signed-in members, e.g. how to book and pay. Plain text.</small></div>
+          <small class="form-hint" id="mn-hint">Shown only to signed-in members, e.g. how to book and pay. Same formatting as the introduction. Use Preview to check it.</small></div>
         <div class="row">
           {{template "input" (dict "ID" "publish_at" "Label" "Release automatically at" "Value" $d.PublishAt "Err" $e.publish_at "Ph" "dd/mm/yyyy hh:mm" "Max" 16 "Auto" "off" "Col" "col-md-7" "Hint" (printf "UK time (%s), 24-hour clock, e.g. 05/12/2026 20:30. Leave empty for no timed release." $d.Zone))}}
         </div>

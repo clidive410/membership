@@ -17,6 +17,7 @@ import (
 	"github.com/clidive410/membership/internal/auth"
 	"github.com/clidive410/membership/internal/documents"
 	"github.com/clidive410/membership/internal/members"
+	"github.com/clidive410/membership/internal/programmes"
 )
 
 // docAccessLabels names the document access levels in the UI.
@@ -191,6 +192,8 @@ func mustParseTemplates(base string) map[string]*pageTemplate {
 		},
 		"roleName": roleName,
 		"lower":    strings.ToLower,
+		// markdown renders a programme text (see programmes.RenderMarkdown).
+		"markdown": programmes.RenderMarkdown,
 		// ifElse picks one of two values.
 		"ifElse": func(cond bool, yes, no any) any {
 			if cond {

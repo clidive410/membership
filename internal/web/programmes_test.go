@@ -831,3 +831,45 @@ func TestCancelledTripIsHidden(t *testing.T) {
 		t.Errorf("restored trip: api %v, preview %v", api, preview)
 	}
 }
+
+// The texts are Markdown: the API carries them as typed and rendered, the
+// preview shows them rendered, and typed HTML never comes through.
+func TestProgrammeMarkdown(t *testing.T) {
+	e := newProgEnv(t)
+	e.fp.progs[0].PublishedAt = sql.NullTime{Time: fixedNow, Valid: true}
+	e.fp.progs[0].Intro = "Welcome to **2027**.\n\n<script>alert(1)</script>"
+	e.fp.progs[0].MembersNotes = "Read the [Booking Policy](https://www.clidive.org/policy.pdf)."
+	e.fp.events[0].Details = "Bring:\n\n- a torch\n- <b>lunch</b>"
+
+	w, pub := e.api(t, "/api/programmes/dive/2027", "")
+	if pub.IntroHTML != "<p>Welcome to <strong>2027</strong>.</p>" || pub.Intro != e.fp.progs[0].Intro {
+		t.Errorf("intro: %q / %q", pub.IntroHTML, pub.Intro)
+	}
+	if strings.Contains(pub.IntroHTML+pub.Events[0].DetailsHTML, "<script") || strings.Contains(pub.Events[0].DetailsHTML, "<b>") {
+		t.Errorf("typed HTML came through: %s", w.Body)
+	}
+	if want := "<ul>\n<li>a torch</li>\n<li>lunch</li>\n</ul>"; !strings.HasSuffix(pub.Events[0].DetailsHTML, want) {
+		t.Errorf("details: %q", pub.Events[0].DetailsHTML)
+	}
+	if strings.Contains(w.Body.String(), "Booking Policy") || strings.Contains(w.Body.String(), "members_notes") {
+		t.Errorf("the public view carries the notes for members: %s", w.Body)
+	}
+	_, mem := e.api(t, "/api/programmes/dive/2027", apiToken)
+	if mem.MembersNotesHTML != `<p>Read the <a href="https://www.clidive.org/policy.pdf">Booking Policy</a>.</p>` {
+		t.Errorf("notes: %q", mem.MembersNotesHTML)
+	}
+	dora := e.fa.session("dora@example.org")
+	body := e.do(t, "GET", "/admin/programmes/dive/2027/preview", dora, nil).Body.String()
+	for _, want := range []string{"<strong>2027</strong>", `<a href="https://www.clidive.org/policy.pdf">Booking Policy</a>`, "<li>a torch</li>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("preview lacks %s", want)
+		}
+	}
+	if strings.Contains(body, "alert(1)") && strings.Contains(body, "<script>alert") {
+		t.Error("preview runs typed HTML")
+	}
+	public := e.do(t, "GET", "/admin/programmes/dive/2027/preview?view=public", dora, nil).Body.String()
+	if strings.Contains(public, "Booking Policy") || !strings.Contains(public, "<strong>2027</strong>") {
+		t.Error("public preview: intro rendered, no notes for members")
+	}
+}
