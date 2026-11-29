@@ -24,9 +24,12 @@ type fakeProgrammes struct {
 	kinds  []programmes.Kind
 	progs  []programmes.Programme
 	events []programmes.Event
-	next   int64
-	audit  []string
-	fm     *fakeMembers
+	// bookings and settings (see the end of this file)
+	bookings []*programmes.Booking
+	settings map[string]string
+	next     int64
+	audit    []string
+	fm       *fakeMembers
 }
 
 func newFakeProgrammes(fm *fakeMembers) *fakeProgrammes {
@@ -165,9 +168,11 @@ func (f *fakeProgrammes) SetPublished(_ context.Context, a members.Actor, id int
 	return nil
 }
 
-// withOrganiser fills the read-only organiser fields like the store's join.
+// withOrganiser fills the read-only organiser fields and booking counts
+// like the store's query.
 func (f *fakeProgrammes) withOrganiser(e programmes.Event) programmes.Event {
 	e.OrganiserName, e.OrganiserEmail = "", ""
+	e.Booked, e.Waiting = f.counts(e.ID)
 	if e.OrganiserMemberID.Valid {
 		f.fm.mu.Lock()
 		if m, ok := f.fm.members[e.OrganiserMemberID.Int64]; ok {
@@ -243,6 +248,9 @@ func (f *fakeProgrammes) UpdateEvent(_ context.Context, a members.Actor, e *prog
 	old := f.event(e.ID)
 	if old == nil {
 		return programmes.ErrNotFound
+	}
+	if booked, _ := f.counts(e.ID); e.Spaces.Valid && e.Spaces.Int64 < booked {
+		return programmes.ErrBelowBooked
 	}
 	if f.codeTaken(e.DepositCode, e.ID) {
 		return programmes.ErrCodeTaken
@@ -872,4 +880,311 @@ func TestProgrammeMarkdown(t *testing.T) {
 	if strings.Contains(public, "Booking Policy") || !strings.Contains(public, "<strong>2027</strong>") {
 		t.Error("public preview: intro rendered, no notes for members")
 	}
+}
+
+// ---- Bookings on the fake store (it mirrors programmes.Store) ----
+
+func (f *fakeProgrammes) counts(eventID int64) (booked, waiting int64) {
+	for _, b := range f.bookings {
+		if b.EventID == eventID && b.Status == programmes.StatusApproved {
+			booked++
+		} else if b.EventID == eventID && b.Status == programmes.StatusWaitlist {
+			waiting++
+		}
+	}
+	return
+}
+
+func (f *fakeProgrammes) usesBookings(kind string) bool {
+	return slices.ContainsFunc(f.kinds, func(k programmes.Kind) bool { return k.Slug == kind && k.UsesBookings })
+}
+
+func (f *fakeProgrammes) tripOf(e programmes.Event) programmes.Trip {
+	e = f.withOrganiser(e)
+	e.Booked, e.Waiting = f.counts(e.ID)
+	p := f.byID(e.ProgrammeID)
+	return programmes.Trip{Event: e, KindSlug: p.KindSlug, Year: p.Year}
+}
+
+func (f *fakeProgrammes) Trips(_ context.Context, organiser int64, from time.Time) ([]programmes.Trip, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []programmes.Trip
+	for _, e := range f.events {
+		p := f.byID(e.ProgrammeID)
+		if p == nil || !f.usesBookings(p.KindSlug) || e.Cancelled() || e.LastDay().Before(from) || (organiser != 0 && e.OrganiserMemberID.Int64 != organiser) {
+			continue
+		}
+		out = append(out, f.tripOf(e))
+	}
+	slices.SortFunc(out, func(a, b programmes.Trip) int { return a.StartsOn.Compare(b.StartsOn) })
+	return out, nil
+}
+
+func (f *fakeProgrammes) Trip(_ context.Context, id int64) (*programmes.Trip, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e := f.event(id)
+	if e == nil {
+		return nil, programmes.ErrNotFound
+	}
+	t := f.tripOf(*e)
+	return &t, nil
+}
+
+func (f *fakeProgrammes) withMember(b programmes.Booking) programmes.Booking {
+	f.fm.mu.Lock()
+	defer f.fm.mu.Unlock()
+	if m, ok := f.fm.members[b.MemberID]; ok {
+		b.MemberName, b.MemberEmail = m.FullName(), m.Email1
+		b.MembershipExpiry, b.BSACMemberID, b.BSACRenewalDue = m.MembershipExpiry, m.BSACMemberID, m.BSACRenewalDue
+	}
+	return b
+}
+
+func (f *fakeProgrammes) Bookings(_ context.Context, eventID int64) ([]programmes.Booking, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []programmes.Booking
+	for _, b := range f.bookings {
+		if b.EventID == eventID {
+			out = append(out, f.withMember(*b))
+		}
+	}
+	rank := map[string]int{programmes.StatusApproved: 0, programmes.StatusWaitlist: 1, programmes.StatusCancelled: 2}
+	slices.SortStableFunc(out, func(a, b programmes.Booking) int {
+		if c := rank[a.Status] - rank[b.Status]; c != 0 {
+			return c
+		}
+		return int(a.WaitlistPosition.Int64 - b.WaitlistPosition.Int64)
+	})
+	return out, nil
+}
+
+func (f *fakeProgrammes) booking(id int64) *programmes.Booking {
+	for _, b := range f.bookings {
+		if b.ID == id {
+			return b
+		}
+	}
+	return nil
+}
+
+func (f *fakeProgrammes) Booking(_ context.Context, id int64) (*programmes.Booking, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if b := f.booking(id); b != nil {
+		c := f.withMember(*b)
+		return &c, nil
+	}
+	return nil, programmes.ErrNotFound
+}
+
+func (f *fakeProgrammes) full(eventID int64) bool {
+	e := f.event(eventID)
+	booked, _ := f.counts(eventID)
+	return e.Spaces.Valid && booked >= e.Spaces.Int64
+}
+
+func (f *fakeProgrammes) renumber(eventID int64) {
+	var list []*programmes.Booking
+	for _, b := range f.bookings {
+		if b.EventID == eventID && b.Status == programmes.StatusWaitlist {
+			list = append(list, b)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b *programmes.Booking) int { return int(a.WaitlistPosition.Int64 - b.WaitlistPosition.Int64) })
+	for i, b := range list {
+		b.WaitlistPosition = nid(int64(i + 1))
+	}
+}
+
+func (f *fakeProgrammes) setStatus(b *programmes.Booking, to string, a members.Actor, now time.Time) error {
+	if to == programmes.StatusApproved && b.Status != programmes.StatusApproved && f.full(b.EventID) {
+		return programmes.ErrFull
+	}
+	b.Status, b.WaitlistPosition, b.ApprovedAt, b.ApprovedBy, b.WaitlistedAt = to, sql.NullInt64{}, sql.NullTime{}, "", sql.NullTime{}
+	switch to {
+	case programmes.StatusApproved:
+		b.ApprovedAt, b.ApprovedBy = sql.NullTime{Time: now, Valid: true}, a.Label
+	case programmes.StatusWaitlist:
+		b.WaitlistPosition = nid(1 << 20) // last, then renumbered
+		b.WaitlistedAt = sql.NullTime{Time: now, Valid: true}
+	}
+	f.renumber(b.EventID)
+	return nil
+}
+
+func (f *fakeProgrammes) AddBooking(_ context.Context, a members.Actor, eventID, memberID int64, status, note string, now time.Time) (*programmes.Booking, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if e := f.event(eventID); e == nil {
+		return nil, programmes.ErrNotFound
+	} else if e.Cancelled() {
+		return nil, programmes.ErrEventClosed
+	}
+	f.fm.mu.Lock()
+	m, ok := f.fm.members[memberID]
+	current := ok && !m.Archived()
+	f.fm.mu.Unlock()
+	if !current {
+		return nil, programmes.ErrNoMember
+	}
+	var b *programmes.Booking
+	for _, x := range f.bookings {
+		if x.EventID == eventID && x.MemberID == memberID {
+			b = x
+		}
+	}
+	if b != nil && b.Status != programmes.StatusCancelled {
+		return nil, programmes.ErrAlreadyBooked
+	}
+	if status == programmes.StatusApproved && f.full(eventID) {
+		return nil, programmes.ErrFull
+	}
+	if b == nil {
+		f.next++
+		b = &programmes.Booking{ID: f.next, EventID: eventID, MemberID: memberID, Status: programmes.StatusCancelled}
+		f.bookings = append(f.bookings, b)
+	}
+	b.Note = note
+	if err := f.setStatus(b, status, a, now); err != nil {
+		return nil, err
+	}
+	f.log(a, programmes.ActionBookingAdd+" "+status)
+	c := f.withMember(*b)
+	return &c, nil
+}
+
+func (f *fakeProgrammes) SetBookingStatus(_ context.Context, a members.Actor, eventID, id int64, status string, now time.Time) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b := f.booking(id)
+	if b == nil || b.EventID != eventID {
+		return false, programmes.ErrNotFound
+	}
+	if b.Status == status {
+		return false, nil
+	}
+	if f.event(eventID).Cancelled() && status != programmes.StatusCancelled {
+		return false, programmes.ErrEventClosed
+	}
+	if b.Status == programmes.StatusCancelled {
+		f.fm.mu.Lock()
+		m, ok := f.fm.members[b.MemberID]
+		gone := !ok || m.Archived()
+		f.fm.mu.Unlock()
+		if gone {
+			return false, programmes.ErrNoMember
+		}
+	}
+	if err := f.setStatus(b, status, a, now); err != nil {
+		return false, err
+	}
+	f.log(a, programmes.ActionBookingStatus+" "+status)
+	return true, nil
+}
+
+func (f *fakeProgrammes) MoveWaitlist(_ context.Context, a members.Actor, eventID, id int64, up bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b := f.booking(id)
+	if b == nil || b.EventID != eventID {
+		return programmes.ErrNotFound
+	}
+	if b.Status != programmes.StatusWaitlist {
+		return nil
+	}
+	other := b.WaitlistPosition.Int64 + 1
+	if up {
+		other = b.WaitlistPosition.Int64 - 1
+	}
+	for _, x := range f.bookings {
+		if x.EventID == b.EventID && x.Status == programmes.StatusWaitlist && x.WaitlistPosition.Int64 == other {
+			x.WaitlistPosition, b.WaitlistPosition = b.WaitlistPosition, x.WaitlistPosition
+			f.log(a, programmes.ActionBookingMove)
+			break
+		}
+	}
+	return nil
+}
+
+func (f *fakeProgrammes) SetDeposit(_ context.Context, a members.Actor, id int64, paidOn sql.NullTime, now time.Time) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b := f.booking(id)
+	if b == nil {
+		return false, programmes.ErrNotFound
+	}
+	if b.Status != programmes.StatusApproved && paidOn.Valid {
+		return false, programmes.ErrNotApproved
+	}
+	if members.FormatDate(b.DepositPaidOn) == members.FormatDate(paidOn) {
+		return false, nil // unchanged: nothing written, as in the store
+	}
+	first := paidOn.Valid && !b.DepositPaidOn.Valid
+	b.DepositPaidOn, b.DepositMarkedBy = paidOn, a.Label
+	f.log(a, programmes.ActionBookingDeposit)
+	return first, nil
+}
+
+func (f *fakeProgrammes) SetSpaces(_ context.Context, a members.Actor, eventID int64, spaces sql.NullInt64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if booked, _ := f.counts(eventID); spaces.Valid && spaces.Int64 < booked {
+		return programmes.ErrBelowBooked
+	}
+	f.event(eventID).Spaces = spaces
+	f.log(a, programmes.ActionEventSpaces)
+	return nil
+}
+
+func (f *fakeProgrammes) MemberBookings(_ context.Context, memberID int64, from, now time.Time) ([]programmes.MemberBooking, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []programmes.MemberBooking
+	for _, b := range f.bookings {
+		e := f.event(b.EventID)
+		p := f.byID(e.ProgrammeID)
+		if b.MemberID != memberID || b.Status == programmes.StatusCancelled || e.Cancelled() || e.LastDay().Before(from) || !p.Released(now) {
+			continue
+		}
+		out = append(out, programmes.MemberBooking{Booking: f.withMember(*b), Trip: f.tripOf(*e)})
+	}
+	return out, nil
+}
+
+func (f *fakeProgrammes) MarkEmailed(_ context.Context, id int64, which string, now time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b := f.booking(id)
+	if b == nil {
+		return programmes.ErrNotFound
+	}
+	switch which {
+	case programmes.EmailApproved:
+		b.ApprovedEmailAt = sql.NullTime{Time: now, Valid: true}
+	case programmes.EmailPaid:
+		b.PaidEmailAt = sql.NullTime{Time: now, Valid: true}
+	case programmes.EmailWaitlist:
+		b.WaitlistEmailAt = sql.NullTime{Time: now, Valid: true}
+	}
+	return nil
+}
+
+func (f *fakeProgrammes) Setting(_ context.Context, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.settings[name], nil
+}
+
+func (f *fakeProgrammes) SetSetting(_ context.Context, a members.Actor, name, value string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.settings == nil {
+		f.settings = map[string]string{}
+	}
+	f.settings[name] = value
+	f.log(a, programmes.ActionSetting)
+	return nil
 }

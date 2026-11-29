@@ -17,7 +17,7 @@
         {{- with .Location}}<div class="small text-secondary">{{.}}</div>{{end}}
         {{- with .StatusNote}}<div class="small"><strong>{{.}}</strong></div>{{end}}</td>
       {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}
-      {{if $k.UsesBookings}}<td class="num text-end">{{if .Spaces.Valid}}{{.Spaces.Int64}}{{end}}</td>{{end}}
+      {{if $k.UsesBookings}}<td class="num text-end text-nowrap"><a href="{{url "/trips/"}}{{.ID}}" title="Bookings and wait list">{{.Booked}}{{if .Spaces.Valid}} of {{.Spaces.Int64}}{{end}}</a>{{if .Waiting}}<div class="small text-secondary">{{.Waiting}} waiting</div>{{end}}</td>{{end}}
       <td class="num text-end text-nowrap">{{pounds .Cost}}{{if and $k.UsesDeposit .Deposit.Valid}} ({{pounds .Deposit}}){{end}}{{with .CostNote}}<div class="small text-secondary">{{.}}</div>{{end}}</td>
       {{if $k.UsesDeposit}}<td>{{with .DepositCode}}<code>{{.}}</code>{{end}}</td>{{end}}
       <td>{{if .OrganiserMemberID.Valid}}{{.OrganiserName}}{{else}}<span class="badge bg-yellow-lt">not assigned</span>{{end}}</td>

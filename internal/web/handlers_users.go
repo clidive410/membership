@@ -18,6 +18,7 @@ type accessView struct {
 	Editor  bool        // the login has the website editor role
 	// DivingOfficer: the login has the diving officer role.
 	DivingOfficer bool
+	Treasurer     bool   // the login has the treasurer role
 	Self          bool   // the viewer's own login: no demotion (lock-out)
 	CanManage     bool   // the viewer may change it (admins)
 	Action        string // form action (in-app URL)
@@ -30,7 +31,7 @@ func newAccessView(p *auth.Principal, u *auth.User, email, action string) access
 	v := accessView{User: u, Email: email, Current: auth.AccessNone, CanManage: p.Can(auth.PermManageUsers), Action: action}
 	if u != nil {
 		v.Email, v.Current, v.Self, v.Editor = u.Email, u.Access(), u.ID == p.UserID, u.Editor()
-		v.DivingOfficer = u.HasRole(auth.RoleDivingOfficer)
+		v.DivingOfficer, v.Treasurer = u.HasRole(auth.RoleDivingOfficer), u.HasRole(auth.RoleTreasurer)
 	}
 	return v
 }
@@ -48,6 +49,8 @@ func roleName(r auth.Role) string {
 		return "Website editor"
 	case auth.RoleDivingOfficer:
 		return "Diving officer"
+	case auth.RoleTreasurer:
+		return "Treasurer"
 	case auth.RoleMember:
 		return "Member"
 	}
@@ -172,13 +175,15 @@ func (s *Server) changeAccess(w http.ResponseWriter, r *http.Request, email stri
 	}
 	editor := r.PostForm.Get("editor") == "1" && access != auth.AccessNone
 	divingOfficer := r.PostForm.Get("diving_officer") == "1" && access != auth.AccessNone
-	current, currentEditor, currentDO := auth.AccessNone, false, false
+	treasurer := r.PostForm.Get("treasurer") == "1" && access != auth.AccessNone
+	current, currentEditor, currentDO, currentTreasurer := auth.AccessNone, false, false, false
 	if target != nil {
-		current, currentEditor, currentDO = target.Access(), target.Editor(), target.HasRole(auth.RoleDivingOfficer)
+		current, currentEditor = target.Access(), target.Editor()
+		currentDO, currentTreasurer = target.HasRole(auth.RoleDivingOfficer), target.HasRole(auth.RoleTreasurer)
 	}
-	if access != current || editor != currentEditor || divingOfficer != currentDO || target == nil {
+	if access != current || editor != currentEditor || divingOfficer != currentDO || treasurer != currentTreasurer || target == nil {
 		_, err := s.opt.Auth.SetAccess(r.Context(), p.Actor(), auth.AccessRequest{Email: email, MemberID: memberID, Access: access, Editor: &editor,
-			Extra: map[auth.Role]bool{auth.RoleDivingOfficer: divingOfficer}})
+			Extra: map[auth.Role]bool{auth.RoleDivingOfficer: divingOfficer, auth.RoleTreasurer: treasurer}})
 		switch {
 		case errors.Is(err, auth.ErrSelfLockout):
 			done("self-lockout")

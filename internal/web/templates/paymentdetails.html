@@ -1,0 +1,13 @@
+{{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>{{end}}
+{{define "content"}}
+<section class="card" aria-labelledby="pd-h">
+  <div class="card-header"><h2 class="card-title" id="pd-h">How members pay the club</h2></div>
+  <form class="card-body" method="post" action="{{url "/trips/payment-details"}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label class="form-label" for="value">Payment details</label>
+    <textarea class="form-control" id="value" name="value" rows="6" maxlength="2000" aria-describedby="value-hint">{{.Data.Value}}</textarea>
+    <small class="form-hint" id="value-hint">Quoted word for word in the email a member gets when a dive manager accepts them on a trip, under the deposit amount and its reference. For example the account name, sort code and account number. Plain text; it is emailed to members, so write nothing that members should not have.</small>
+    <button type="submit" class="btn btn-primary mt-3">{{icon "device-floppy"}} Save</button>
+  </form>
+</section>
+{{end}}

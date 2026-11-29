@@ -7,12 +7,17 @@ import (
 
 	"github.com/clidive410/membership/internal/auth"
 	"github.com/clidive410/membership/internal/members"
+	"github.com/clidive410/membership/internal/programmes"
 )
 
 type meData struct {
 	M        *members.Member
 	Payments []members.Payment
 	Now      time.Time
+	// Bookings are the member's own places on trips to come; Managed are
+	// the trips to come they are the dive manager of.
+	Bookings []programmes.MemberBooking
+	Managed  []programmes.Trip
 }
 
 // handleMe shows the signed-in user their own membership record,
@@ -40,5 +45,16 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "me", "My membership", meData{M: m, Payments: payments, Now: s.opt.Now()})
+	d := meData{M: m, Payments: payments, Now: s.opt.Now()}
+	if s.opt.Programmes != nil {
+		if d.Bookings, err = s.opt.Programmes.MemberBookings(r.Context(), m.ID, s.today(), s.opt.Now()); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		if d.Managed, err = s.opt.Programmes.Trips(r.Context(), m.ID, s.today()); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, http.StatusOK, "me", "My membership", d)
 }

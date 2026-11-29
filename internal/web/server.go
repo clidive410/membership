@@ -179,7 +179,7 @@ func New(opt Options) *Server {
 		tokenFailures: newLimiter(tokenFailuresPerIP, 15*time.Minute),
 		sendSem:       make(chan struct{}, maxPendingLinks),
 	}
-	s.pages = mustParseTemplates(opt.BasePath)
+	s.pages = mustParseTemplates(opt.BasePath, opt.Location)
 	return s
 }
 
@@ -250,6 +250,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.opt.Programmes != nil {
 		s.programmeRoutes(r, route)
+		s.tripRoutes(r)
 	}
 	admin.Use(s.requireSignIn, s.requirePermission(perms))
 
@@ -364,6 +365,8 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		dest = "/admin/members"
 	case p.Can(auth.PermViewProgrammes) && s.opt.Programmes != nil:
 		dest = "/admin/programmes"
+	case p.Can(auth.PermViewTrips) && s.opt.Programmes != nil:
+		dest = "/trips"
 	case p != nil && p.MemberID != 0:
 		dest = "/me"
 	case p != nil && s.opt.Documents != nil:

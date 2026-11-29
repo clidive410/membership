@@ -14,6 +14,35 @@
 {{if $expired}}<div class="alert alert-danger" role="status"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>Your Clidive membership expired on {{ukdate $m.MembershipExpiry}}. To renew, email <a href="mailto:membership@clidive.org">membership@clidive.org</a>.</div></div>{{end}}
 <div class="alert alert-info" role="note"><div class="alert-icon">{{icon "info-circle"}}</div><div>This is the record the club holds for you. To change anything, email <a href="mailto:membership@clidive.org">membership@clidive.org</a>; editing your own details here is planned for later.</div></div>
 
+{{with .Data.Managed}}<section class="card mb-3" aria-labelledby="me-managed">
+  <div class="card-header"><h2 class="card-title" id="me-managed">Trips you are the dive manager of</h2></div>
+  <div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Dates</th><th scope="col">Trip</th><th scope="col" class="text-end">Accepted</th><th scope="col" class="text-end">Wait list</th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td class="text-nowrap num">{{tripDates .Event}}</td>
+      <td><a href="{{url "/trips/"}}{{.ID}}">{{tripName .Event}}</a></td>
+      <td class="num text-end text-nowrap">{{.Booked}}{{if .Spaces.Valid}} of {{.Spaces.Int64}}{{end}}</td>
+      <td class="num text-end">{{if .Waiting}}{{.Waiting}}{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  <div class="card-footer small text-secondary">Open a trip to add members, keep the wait list and record deposits.</div>
+</section>{{end}}
+{{with .Data.Bookings}}<section class="card mb-3" aria-labelledby="me-trips">
+  <div class="card-header"><h2 class="card-title" id="me-trips">My trips</h2></div>
+  <div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Dates</th><th scope="col">Trip</th><th scope="col">Dive manager</th><th scope="col">My place</th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td class="text-nowrap num">{{tripDates .Trip.Event}}</td>
+      <td>{{tripName .Trip.Event}}</td>
+      <td>{{.Trip.OrganiserName}}{{with .Trip.OrganiserEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}</td>
+      <td>{{if eq .Status "waitlist"}}<span class="badge bg-secondary-lt">wait list, number {{.WaitlistPosition.Int64}}</span>
+        {{else if .Paid}}<span class="badge bg-green-lt">confirmed</span><div class="small text-secondary">deposit received {{ukdate .DepositPaidOn}}</div>
+        {{else if and .Trip.Deposit.Valid (gt .Trip.Deposit.Pence 0)}}<span class="badge bg-yellow-lt">accepted, awaiting deposit</span><div class="small text-secondary">{{pounds .Trip.Deposit}}, reference <code>{{.Trip.DepositCode}}</code>. Your place is secured when it arrives.</div>
+        {{else}}<span class="badge bg-green-lt">accepted</span>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  <div class="card-footer small text-secondary">To change or cancel a booking, email the dive manager.</div>
+</section>{{end}}
 <div class="row row-cards">
   <div class="col-lg-6">
     <section class="card h-100" aria-labelledby="me-membership">

@@ -1,0 +1,22 @@
+Hello {{.FirstName}},
+
+{{.Manager}} has put you on the wait list for this Clidive trip:
+
+  {{.Trip}}
+  {{.Dates}}
+{{if .WasAccepted}}
+You had been accepted on this trip; that place has been released, for
+example because the deposit had not arrived. If you think this is a
+mistake, reply to this email.
+{{end}}
+You are number {{.Position}} on the wait list. You do not have a place on the trip
+yet, so please do not pay a deposit{{if .AlreadyPaid}} (the one you have paid stays on record){{end}}. Places do come up as plans change:
+if one does, {{.Manager}} will accept you and you will get an email asking
+for the deposit.
+
+If you no longer want to go, please tell {{.Manager}} so that the next
+person can move up.
+
+Questions about the trip: reply to this email, it goes to {{.Manager}}.
+
+Clidive BSAC 410

@@ -1,6 +1,7 @@
 # Plan: 2027 dive programme and trip bookings in the membership portal
 
-Status: step 1 of "Delivery" implemented 2026-11-29 (branch `feat/programmes`; see "As implemented"
+Status: steps 1 to 3 live, step 4 (bookings) implemented 2026-11-29 without the Treasurer's
+pending-deposits page; step 5 to do. Step 1 of "Delivery" implemented 2026-11-29 (branch `feat/programmes`; see "As implemented"
 at the end and the README section "Programmes"). Steps 2 to 6 to do. Proposal of 2026-11-28. Target: everything live for the Christmas party (week of 30 Nov 2026),
 where the 2027 programme is released.
 
@@ -131,7 +132,8 @@ in the UI. Nothing in the schema, routes or WordPress template names a year or "
   on the trip page: it sends the "deposit received" email and is audit logged.
 - A second tab "Recently paid" lists deposits marked in the last 60 days with who marked them and
   an "Undo" for mistakes (no email on undo).
-- The treasurer sees name, trip and deposit state only: no member records, contacts or medical data.
+- The treasurer sees name, email address, trip and deposit state: no member records or medical data.
+  (Changed 2026-11-29: the email address is needed to write to someone who paid the wrong amount.)
 
 ### 5. Medical self-declaration
 - `/me` shows the statement "I have completed the BSAC medical self-declaration and have no YES
@@ -267,3 +269,24 @@ integration tests, as the existing features.
 - Until bookings exist (step 4), `spaces_left` equals `spaces` (`programmes.Event.Availability` is the
   one place to change).
 - `settings`, `event_bookings` and the medical columns are left to the steps that use them.
+
+### Steps 2 and 3 (2026-11-29, infra and blog)
+- As planned. The page template is the existing `dive-programme-page.php` with a partial
+  (`programme-portal.php`); the plain page is cached for 60 seconds, "nothing released" included, and
+  `?programme=YYYY` is not cached. Cancelled trips are not shown anywhere. The texts are Markdown.
+
+### Step 4 (2026-11-29, membership): bookings
+- Table `programme_bookings` (not `event_bookings`) and `settings`; role `treasurer`.
+- Wording: "accepted" for an approved booking, "confirmed" only once the deposit is recorded, to match
+  the Booking Policy ("only a deposit secures a place").
+- A deposit record survives cancelling and the wait list, because the club keeps the money.
+- **Every action that sends an email is confirmed on a page that shows the email first** (requested
+  2026-11-29), including "Send again".
+- A third email, "you are on the wait list" (requested 2026-11-29), when a member is put on the wait
+  list or moved back to it. Section 7 had left wait list emails out.
+- The trip page warns the dive manager when a member's Clidive membership or BSAC renewal ends before
+  the trip's last day (the Booking Policy requires both); it does not block.
+- Dive managers reach their trips from a card on `/me`; only the roles have "Trips" in the sidebar.
+- Not done yet: `/deposits`, the Treasurer's list of pending deposits across trips with bulk marking
+  (section 4a). The Treasurer can record deposits trip by trip in the meantime.
+

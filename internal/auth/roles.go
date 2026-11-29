@@ -31,10 +31,13 @@ const (
 	// assigns the dive manager of each trip. A dive manager is not a role:
 	// it is the member assigned to a trip.
 	RoleDivingOfficer Role = "diving_officer"
+	// RoleTreasurer sees every trip's bookings and marks deposits as paid.
+	// It gives no access to member records.
+	RoleTreasurer Role = "treasurer"
 )
 
 // AllRoles lists the known roles.
-var AllRoles = []Role{RoleAdmin, RoleMembershipManager, RoleDivingOfficer, RoleEditor, RoleMember}
+var AllRoles = []Role{RoleAdmin, RoleMembershipManager, RoleDivingOfficer, RoleTreasurer, RoleEditor, RoleMember}
 
 // ValidRole reports whether r is a known role.
 func ValidRole(r Role) bool { return slices.Contains(AllRoles, r) }
@@ -65,6 +68,17 @@ const (
 	PermManageProgrammes Permission = "programmes.manage"
 )
 
+// Trips (events that take bookings). A trip's dive manager needs none of
+// these: their rights come from being assigned to it (CanRunEvent).
+const (
+	// PermViewTrips lists every trip and opens every trip's bookings.
+	PermViewTrips Permission = "trips.view"
+	// PermMarkDeposits records deposits as paid on any trip.
+	PermMarkDeposits Permission = "trips.deposits"
+	// PermEditPaymentDetails edits the bank details quoted to members.
+	PermEditPaymentDetails Permission = "trips.payment_details"
+)
+
 // PermManageProgrammeKind is the permission to manage the programmes of
 // one kind (programme_kinds.slug), e.g. "programmes.manage.dive". A new
 // kind's officer role gets its permission in rolePermissions.
@@ -75,8 +89,11 @@ func PermManageProgrammeKind(kind string) Permission {
 var rolePermissions = map[Role][]Permission{
 	RoleAdmin: {PermViewMembers, PermCreateMembers, PermArchiveMembers, PermEditPersonal, PermEditClub,
 		PermEditMembership, PermRecordPayments, PermExport, PermEmailLists, PermViewAudit, PermManageUsers, PermEditOwnPersonal,
-		PermViewDocuments, PermManageDocuments, PermViewProgrammes, PermManageProgrammes},
-	RoleDivingOfficer: {PermViewDocuments, PermViewProgrammes, PermManageProgrammeKind("dive")},
+		PermViewDocuments, PermManageDocuments, PermViewProgrammes, PermManageProgrammes,
+		PermViewTrips, PermMarkDeposits, PermEditPaymentDetails},
+	RoleDivingOfficer: {PermViewDocuments, PermViewProgrammes, PermManageProgrammeKind("dive"),
+		PermViewTrips, PermMarkDeposits, PermEditPaymentDetails},
+	RoleTreasurer: {PermViewDocuments, PermViewTrips, PermMarkDeposits, PermEditPaymentDetails},
 	RoleMembershipManager: {PermViewMembers, PermCreateMembers, PermEditClub, PermEditMembership, PermRecordPayments, PermViewAudit,
 		PermViewDocuments, PermManageDocuments},
 	RoleMember: {PermEditOwnPersonal, PermViewDocuments},

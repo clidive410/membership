@@ -29,6 +29,7 @@
             {{if permit .P "members.emaillists"}}{{template "navitem" (dict "Href" (url "/admin/emails") "Icon" "mail" "Label" "Email lists" "Active" (eq .Nav "emails"))}}{{end}}
             {{if permit .P "users.manage"}}{{template "navitem" (dict "Href" (url "/admin/users") "Icon" "lock" "Label" "Portal access" "Active" (eq .Nav "users"))}}{{end}}
             {{if permit .P "programmes.view"}}{{template "navitem" (dict "Href" (url "/admin/programmes") "Icon" "list" "Label" "Programmes" "Active" (eq .Nav "programmes"))}}{{end}}
+            {{if permit .P "trips.view"}}{{template "navitem" (dict "Href" (url "/trips") "Icon" "users" "Label" "Trips" "Active" (eq .Nav "trips"))}}{{end}}
             {{if permit .P "documents.view"}}{{template "navitem" (dict "Href" (url "/documents") "Icon" "folder" "Label" "Documents" "Active" (eq .Nav "documents"))}}{{end}}
             {{if .P.MemberID}}{{template "navitem" (dict "Href" (url "/me") "Icon" "scuba-mask" "Label" "My membership" "Active" (eq .Nav "me"))}}{{end}}
           </ul>
