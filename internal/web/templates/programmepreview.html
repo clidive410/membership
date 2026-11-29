@@ -19,11 +19,11 @@
       {{if $k.UsesGrade}}<th scope="col">Grade</th>{{end}}
       {{if $d.Members}}{{if $k.UsesBookings}}<th scope="col" class="text-end">Spaces left</th>{{end}}<th scope="col" class="text-end">Cost{{if $k.UsesDeposit}} (deposit){{end}}</th>
       {{if $k.UsesDeposit}}<th scope="col">Deposit code</th>{{end}}{{end}}<th scope="col">{{$k.OrganiserLabel}}</th></tr></thead>
-    <tbody>{{range $d.Events}}{{$av := .Availability}}<tr{{if .Cancelled}} class="text-secondary"{{end}}>
+    <tbody>{{range $d.Events}}{{$av := .Availability}}<tr>
       <td class="text-nowrap num">{{dayDate .StartsOn}}</td>
       <td class="text-nowrap num">{{if .EndsOn.Valid}}{{dayDate .EndsOn.Time}}{{end}}</td>
       <td>{{.Location}}</td>
-      <td>{{.Title}}{{if .Cancelled}} <span class="badge bg-red-lt">cancelled</span>{{end}}
+      <td>{{.Title}}
         {{- with .StatusNote}}<div><strong>{{.}}</strong></div>{{end}}
         {{- with .Details}}<div class="small text-secondary text-prewrap">{{.}}</div>{{end}}</td>
       {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}

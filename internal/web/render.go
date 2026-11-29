@@ -266,7 +266,7 @@ var flashes = map[string]string{
 	"prog-unpublished": "The programme is withdrawn from the website and its timed release is cleared.",
 	"event-created":    "Added to the programme.",
 	"event-saved":      "Saved.",
-	"event-cancelled":  "Marked as cancelled. It stays on the programme, shown as cancelled.",
+	"event-cancelled":  "Cancelled: it is no longer shown on the programme. It stays in this list, and you can restore it.",
 	"event-restored":   "Restored.",
 	"cat-created":      "Folder created.",
 	"cat-saved":        "Folder saved.",
