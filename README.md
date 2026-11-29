@@ -512,9 +512,12 @@ asking for a place in the portal, which nothing does yet.
     account" with the trip's reference added as `Ref:` on the next line.
     Until they are set, the email says the dive manager will explain how
     to pay, and the confirmation page warns;
-  - the Treasurer's email address: the email asks the member to reply once
-    they have paid, and with an address here that reply goes to the dive
-    manager and the Treasurer (`Reply-To` both);
+  - the Treasurer's email address: the email asks the member to reply to
+    the dive manager once they have paid, and with an address here to cc
+    the Treasurer, whose address it shows. The portal sends the Treasurer
+    nothing itself (a copy of every acceptance was judged too much noise).
+    The address is also a second `Reply-To`, which some mail programs use
+    on a plain reply and many ignore;
   - the information for accepted members at the end of the email (what the
     dates and the estimate mean, extra costs, commitment), Markdown, the
     same for every trip. Until the club writes its own, a standard text
