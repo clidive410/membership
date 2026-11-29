@@ -132,7 +132,8 @@ in the UI. Nothing in the schema, routes or WordPress template names a year or "
   on the trip page: it sends the "deposit received" email and is audit logged.
 - A second tab "Recently paid" lists deposits marked in the last 60 days with who marked them and
   an "Undo" for mistakes (no email on undo).
-- The treasurer sees name, trip and deposit state only: no member records, contacts or medical data.
+- The treasurer sees name, email address, trip and deposit state: no member records or medical data.
+  (Changed 2026-11-29: the email address is needed to write to someone who paid the wrong amount.)
 
 ### 5. Medical self-declaration
 - `/me` shows the statement "I have completed the BSAC medical self-declaration and have no YES

@@ -22,8 +22,9 @@ import (
 // Trips are the programme events that take bookings. A trip's page is for
 // its dive manager, who needs no role: the rights come from being assigned
 // to the trip (auth.Principal.CanRunEvent, which the Diving Officer and
-// admins also pass). The Treasurer sees every trip and records deposits,
-// and nothing else.
+// admins also pass). The Treasurer sees every trip, with the members' email
+// addresses (to chase a wrong or missing payment), and records deposits;
+// accepting, cancelling and the membership warnings are not theirs.
 //
 // Every action that emails a member (accepting them, recording their
 // deposit, resending either email) first shows the email and asks for
@@ -270,9 +271,6 @@ type confirmData struct {
 	Digest  string     // of Msg: posted back as "confirm"
 	Fields  url.Values // the posted fields, to post again
 	Warning string
-	// Addresses: show the email addresses. Not for the Treasurer, who
-	// sees names only.
-	Addresses bool
 }
 
 // emailDigest identifies an email's recipient and words. The confirmation
@@ -287,7 +285,7 @@ func emailDigest(m mail.Message) string {
 // it will be sent, and the same form to post again with the email's digest
 // as "confirm". An email that has changed since it was shown (the payment
 // details were edited, say) is shown again rather than sent unseen.
-func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *programmes.Trip, acc tripAccess, toName, what, button, warning string, msg mail.Message) bool {
+func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *programmes.Trip, toName, what, button, warning string, msg mail.Message) bool {
 	digest, got := emailDigest(msg), r.PostForm.Get("confirm")
 	if got == digest {
 		return true
@@ -302,7 +300,7 @@ func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *program
 		}
 	}
 	s.render(w, r, http.StatusOK, "tripconfirm", "Confirm", confirmData{T: t, Path: s.url(tripPath(t.ID)), Action: s.url(r.URL.Path),
-		What: what, Button: button, Msg: msg, ToName: toName, Digest: digest, Fields: fields, Warning: warning, Addresses: acc.Run})
+		What: what, Button: button, Msg: msg, ToName: toName, Digest: digest, Fields: fields, Warning: warning})
 	return false
 }
 
@@ -391,7 +389,7 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, r, err)
 				return
 			}
-			if !s.confirmEmail(w, r, t, acc, preview.MemberName, "Accept "+preview.MemberName+" on this trip", "Accept and send the email", warning, msg) {
+			if !s.confirmEmail(w, r, t, preview.MemberName, "Accept "+preview.MemberName+" on this trip", "Accept and send the email", warning, msg) {
 				return
 			}
 			confirmed = &msg
@@ -461,7 +459,7 @@ func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, r, err)
 				return
 			}
-			if !s.confirmEmail(w, r, t, acc, b.MemberName, "Accept "+b.MemberName+" on this trip", "Accept and send the email", warning, msg) {
+			if !s.confirmEmail(w, r, t, b.MemberName, "Accept "+b.MemberName+" on this trip", "Accept and send the email", warning, msg) {
 				return
 			}
 			confirmed = &msg
@@ -573,7 +571,7 @@ func (s *Server) handleBookingDeposit(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
-		if !s.confirmEmail(w, r, t, acc, b.MemberName, "Record the deposit of "+b.MemberName+", paid on "+paidOn.Time.Format(ukDateLayout),
+		if !s.confirmEmail(w, r, t, b.MemberName, "Record the deposit of "+b.MemberName+", paid on "+paidOn.Time.Format(ukDateLayout),
 			"Record and send the email", "", msg) {
 			return
 		}
@@ -643,7 +641,7 @@ func (s *Server) handleBookingEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if !s.confirmEmail(w, r, t, acc, b.MemberName, "Send this email to "+b.MemberName+" again", "Send the email", warning, msg) {
+	if !s.confirmEmail(w, r, t, b.MemberName, "Send this email to "+b.MemberName+" again", "Send the email", warning, msg) {
 		return
 	}
 	s.tripRedirect(w, r, t, "email-sent"+s.sendBookingEmail(r, t, b, which, msg))

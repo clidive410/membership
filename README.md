@@ -170,7 +170,7 @@ admins need not have one.
 | `membership_manager` | View members; create members (all fields on the new-member form); edit membership fields (Clidive type/expiry/join date, BSAC details, query/notes) and club fields (qualifications, previous club, mailing lists and club roles); record and delete payments; bulk payments; view history. On existing records, personal fields are shown read-only. |
 | `member`             | Sign in with an emailed link and view their own record at `/me` (read-only), and members documents. No access to `/admin` (403). Granted automatically on the first link request. Self-service editing (own contact, address and emergency details only) is planned. |
 | `diving_officer`     | Diving Officer: create, edit and release the dive programme and assign the dive manager of each trip (`/admin/programmes`), plus members documents. No access to member records. Granted with the "Diving officer" checkbox in Portal access, or `membership user grant -role diving_officer`. The role is sent in the `roles` claim; WordPress treats it as a plain member. |
-| `treasurer`          | See every trip's bookings and record deposits (`/trips`), edit the payment details quoted to members, plus members documents. No member records, no contact details. Granted with the "Treasurer" checkbox in Portal access, or `membership user grant -role treasurer`. |
+| `treasurer`          | See every trip's bookings, with the members' names and email addresses, and record deposits (`/trips`); edit the payment details quoted to members; plus members documents. No member records. Granted with the "Treasurer" checkbox in Portal access, or `membership user grant -role treasurer`. |
 | `editor`             | Website editor: no portal permission beyond their own record and members documents. It exists for the `roles` claim, which the WordPress site maps to its editor role. Granted with the "Website editor" checkbox in Portal access, or `membership user grant -role editor`. |
 
 A user's roles do not depend on how they signed in: a session started
@@ -473,7 +473,7 @@ in the portal.
 |-----|-------|-----|
 | The trip's dive manager (any member, no role) | "Trips you are the dive manager of" on `/me`, `/trips`, `/trips/{id}` | Add members as accepted or to the wait list, accept from the wait list, move back, cancel, reorder the wait list, change the number of spaces, record deposits, resend emails. Sees the members' email addresses and a warning when a Clidive or BSAC membership ends before the trip does. |
 | Diving Officer, admin | "Trips" in the sidebar | The same on every trip (`auth.Principal.CanRunEvent`). |
-| `treasurer` | "Trips" in the sidebar | See every trip's names and deposits, record or undo deposits, resend the "deposit received" email, edit the payment details. No contact details, no accepting or cancelling, no member records. Granted with the "Treasurer" checkbox in Portal access. |
+| `treasurer` | "Trips" in the sidebar | See every trip's bookings with the members' names and email addresses (to chase a wrong or missing payment) and their deposits; record or undo deposits, resend the "deposit received" email, edit the payment details. No accepting or cancelling, no membership warnings, no member records. Granted with the "Treasurer" checkbox in Portal access. |
 | A member | "My trips" on `/me` | See their own places (wait list number, awaiting deposit with the amount and reference, or confirmed), once the programme is released. |
 
 A booking (`programme_bookings`) is `approved` (shown as "accepted"),
@@ -500,9 +500,7 @@ asking for a place in the portal, which nothing does yet.
   go out and does nothing until it is confirmed there; so does "Send
   again". The confirmation is tied to that exact email: if anything in it
   changed meanwhile (the payment details, say), the page is shown again,
-  and only the email that was shown is ever sent. The Treasurer's
-  confirmation page names the member and the dive manager without their
-  addresses. The wait list, cancelling, changing a deposit date and undoing a
+  and only the email that was shown is ever sent. The wait list, cancelling, changing a deposit date and undoing a
   deposit send nothing. If sending fails the change stays and the page says
   so. A member with no email address is accepted without an email, and the
   page says that too.

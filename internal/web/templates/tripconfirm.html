@@ -8,8 +8,8 @@
     {{with $d.Warning}}<div class="alert alert-warning" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
     <p>Nothing has been saved or sent yet. Confirming does both; this email goes out straight away and cannot be recalled:</p>
     <dl class="datagrid mb-3">
-      <div class="datagrid-item"><dt class="datagrid-title">To</dt><dd class="datagrid-content">{{$d.ToName}}{{if $d.Addresses}} &lt;{{$d.Msg.To}}&gt;{{end}}</dd></div>
-      <div class="datagrid-item"><dt class="datagrid-title">Replies go to</dt><dd class="datagrid-content">{{if $d.Msg.ReplyTo}}{{$d.Msg.ReplyToName}}{{if $d.Addresses}} &lt;{{$d.Msg.ReplyTo}}&gt;{{end}}{{else}}the club's sending address (this trip has no dive manager){{end}}</dd></div>
+      <div class="datagrid-item"><dt class="datagrid-title">To</dt><dd class="datagrid-content">{{$d.ToName}} &lt;{{$d.Msg.To}}&gt;</dd></div>
+      <div class="datagrid-item"><dt class="datagrid-title">Replies go to</dt><dd class="datagrid-content">{{if $d.Msg.ReplyTo}}{{$d.Msg.ReplyToName}} &lt;{{$d.Msg.ReplyTo}}&gt;{{else}}the club's sending address (this trip has no dive manager){{end}}</dd></div>
       <div class="datagrid-item"><dt class="datagrid-title">Subject</dt><dd class="datagrid-content">{{$d.Msg.Subject}}</dd></div>
     </dl>
     <pre class="email-preview" aria-label="Email text">{{$d.Msg.Text}}</pre>

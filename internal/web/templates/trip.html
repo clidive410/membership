@@ -7,7 +7,7 @@
   {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-inline">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="clear">
     <button type="submit" class="btn btn-sm btn-ghost-secondary" title="Remove this deposit record (no email)">Undo</button></form>{{end}}
-  <div class="small text-secondary">{{if $d.Access.Run}}recorded by {{$b.DepositMarkedBy}}{{end}}{{if $b.PaidEmailAt.Valid}}{{if $d.Access.Run}} · {{end}}confirmation emailed {{ukdate $b.PaidEmailAt}}{{end}}</div>
+  <div class="small text-secondary">recorded by {{$b.DepositMarkedBy}}{{if $b.PaidEmailAt.Valid}} · confirmation emailed {{ukdate $b.PaidEmailAt}}{{end}}</div>
 {{else if not $d.HasDeposit}}<span class="text-secondary">no deposit for this trip</span>
 {{else}}<span class="badge bg-yellow-lt">awaiting deposit{{if .Row.DaysUnpaid}} · {{.Row.DaysUnpaid}} days{{end}}</span>
   {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-flex gap-1 mt-1">
@@ -79,8 +79,8 @@
     <thead><tr><th scope="col">Member</th><th scope="col">Deposit</th>{{if $run}}<th scope="col">Accepted</th><th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $d.Approved}}{{$b := .B}}<tr id="booking-{{$b.ID}}">
       <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
-        {{if $run}}{{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
-        {{range .Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}{{end}}</td>
+        {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
+        {{range .Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}</td>
       <td>{{template "depositcell" (dict "Row" . "D" $d "CSRF" $.CSRF)}}</td>
       {{if $run}}<td class="small text-secondary">{{ukdate $b.ApprovedAt}}<br>{{if $b.ApprovedEmailAt.Valid}}emailed {{ukdate $b.ApprovedEmailAt}}{{else}}not emailed{{end}}</td>
       <td class="text-end"><div class="btn-list justify-content-end flex-nowrap">
@@ -102,9 +102,9 @@
     <tbody>{{range $i, $row := $d.Waiting}}{{$b := $row.B}}<tr id="booking-{{$b.ID}}">
       <td class="num">{{$b.WaitlistPosition.Int64}}</td>
       <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
-        {{if $run}}{{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
+        {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
         {{range $row.Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}
-        {{if $b.Paid}}<div class="small text-secondary">deposit on record, paid {{ukdate $b.DepositPaidOn}}</div>{{end}}{{end}}</td>
+        {{if $b.Paid}}<div class="small text-secondary">deposit on record, paid {{ukdate $b.DepositPaidOn}}</div>{{end}}</td>
       {{if $run}}<td class="text-end"><div class="btn-list justify-content-end flex-nowrap">
         <form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/move"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <button type="submit" name="dir" value="up" class="btn btn-sm btn-ghost-secondary" aria-label="Move {{$b.MemberName}} up"{{if eq $i 0}} disabled{{end}}>{{icon "chevron-up"}}</button>
@@ -123,7 +123,7 @@
   <div class="card-header"><h2 class="card-title" id="can-h">Cancelled</h2><span class="card-actions text-secondary small">{{len $d.Cancelled}}</span></div>
   <div class="table-responsive"><table class="table table-vcenter card-table">
     <tbody>{{range $d.Cancelled}}{{$b := .B}}<tr id="booking-{{$b.ID}}" class="text-secondary">
-      <td>{{$b.MemberName}}{{if $b.Paid}}<div class="small">deposit on record, paid {{ukdate $b.DepositPaidOn}}
+      <td>{{$b.MemberName}}{{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}{{if $b.Paid}}<div class="small">deposit on record, paid {{ukdate $b.DepositPaidOn}}
         {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="action" value="clear">
           <button type="submit" class="btn btn-sm btn-ghost-secondary">Remove record</button></form>{{end}}</div>{{end}}</td>
       {{if $run}}<td class="text-end"><form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/status"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">

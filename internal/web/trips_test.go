@@ -106,10 +106,11 @@ func TestTripPermissions(t *testing.T) {
 	if w := e.do(t, "GET", "/trips", manager, nil); w.Code != 403 {
 		t.Errorf("membership manager's list (no member record, no role): %d", w.Code)
 	}
-	// What the Treasurer sees: names and deposits, no contact details, no way to add or accept.
+	// What the Treasurer sees: names, email addresses (to chase a payment) and deposits;
+	// no membership warnings, no way to add or accept.
 	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
 	body := e.do(t, "GET", trip, tess, nil).Body.String()
-	if !strings.Contains(body, "Eli Eel") || strings.Contains(body, "eli@example.org") || strings.Contains(body, "Clidive membership ends") ||
+	if !strings.Contains(body, "Eli Eel") || !strings.Contains(body, "eli@example.org") || strings.Contains(body, "Clidive membership ends") ||
 		strings.Contains(body, `name="member"`) || strings.Contains(body, "Accept…") {
 		t.Error("the Treasurer's view of a trip")
 	}
@@ -420,9 +421,9 @@ func TestGrantTreasurer(t *testing.T) {
 	}
 }
 
-// The Treasurer confirms deposit emails without being shown anyone's email
-// address, and has none of the dive manager's actions.
-func TestTreasurerSeesNoAddresses(t *testing.T) {
+// The Treasurer sees who to write to about a payment, on the trip and on
+// the confirmation page, and has none of the dive manager's actions.
+func TestTreasurerOnATrip(t *testing.T) {
 	e := newTripEnv(t)
 	ada, tess := e.fa.session("ada@example.org"), e.fa.session("tess@example.org")
 	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
@@ -430,22 +431,21 @@ func TestTreasurerSeesNoAddresses(t *testing.T) {
 	dee, eli := e.bookingOf(4), e.bookingOf(5)
 	deposit := trip + "/bookings/" + itoa(dee.ID) + "/deposit"
 	page := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"20/10/2026"}}).Body.String()
-	if !strings.Contains(page, "Dee Diver") || !strings.Contains(page, "Ada Anchor") || !strings.Contains(page, "Your place is confirmed") {
-		t.Fatal("the Treasurer's confirmation page should name the member and the dive manager and show the email")
-	}
-	for _, address := range []string{"dee@example.org", "ada@example.org"} {
-		if strings.Contains(page, address) {
-			t.Errorf("the Treasurer's confirmation page shows %s", address)
+	for _, want := range []string{"Dee Diver &lt;dee@example.org&gt;", "Ada Anchor &lt;ada@example.org&gt;", "Your place is confirmed"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the Treasurer's confirmation page lacks %q", want)
 		}
 	}
-	// The dive manager, confirming the same thing, does see them.
-	if page := e.do(t, "POST", deposit, ada, url.Values{"paid_on": {"20/10/2026"}}).Body.String(); !strings.Contains(page, "dee@example.org") {
-		t.Error("the dive manager's confirmation page should show the address")
-	}
-	// Ada records it; the Treasurer's trip page must not show who did.
 	e.confirm(t, deposit, ada, url.Values{"paid_on": {"20/10/2026"}})
-	if body := e.do(t, "GET", trip, tess, nil).Body.String(); strings.Contains(body, "ada@example.org") || strings.Contains(body, "dee@example.org") || !strings.Contains(body, "paid 20/10/2026") {
-		t.Error("the Treasurer's trip page shows an address, or not the deposit")
+	body := e.do(t, "GET", trip, tess, nil).Body.String()
+	for _, want := range []string{`href="mailto:dee@example.org"`, `href="mailto:eli@example.org"`, "paid 20/10/2026", "recorded by ada@example.org"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Treasurer's trip page lacks %q", want)
+		}
+	}
+	// Eli's membership ends before the trip: a warning for the dive manager, not for the Treasurer.
+	if strings.Contains(body, "Clidive membership ends") || !strings.Contains(e.do(t, "GET", trip, ada, nil).Body.String(), "Clidive membership ends 31 Mar 2027") {
+		t.Error("membership warnings are for the dive manager only")
 	}
 	for path, form := range map[string]url.Values{
 		trip + "/bookings/" + itoa(eli.ID) + "/status": {"to": {"approved"}},
