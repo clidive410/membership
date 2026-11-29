@@ -129,7 +129,7 @@ contents are trimmed of surrounding whitespace. If both are set, `NAME` wins.
 | `LISTEN_ADDR`    | `:8080`                  | HTTP listen address. The healthcheck probes its port on 127.0.0.1. |
 | `SESSION_TTL`    | `12h`                    | Lifetime of sessions started with a password (Go duration). |
 | `MEMBER_SESSION_TTL` | `720h` (30 days)     | Lifetime of sessions started from an emailed sign-in link. |
-| `LOGIN_RETURN_URL` | (none)                 | Where users land after signing in (emailed link or password) with no `next`, e.g. `https://www.clidive.org/`. On the live site it is the website's sign-in URL (`/wp-login.php?force_redirect=1&redirect_to=...`), so the user arrives signed in there too. Without it: the user's start page in the portal (`/admin/members` or `/me`). Absolute `next` URLs are only followed on this URL's scheme and host. |
+| `LOGIN_RETURN_URL` | (none)                 | Where users land after signing in (emailed link or password) with no `next`, except admins and membership managers, who go to `/admin/members`; e.g. `https://www.clidive.org/`. On the live site it is the website's sign-in URL (`/wp-login.php?force_redirect=1&redirect_to=...`), so the user arrives signed in there too. Without it: the user's start page in the portal (`/admin/members` or `/me`). Absolute `next` URLs are only followed on this URL's scheme and host. |
 | `MIGRATE_ON_START` | `false`                | `true` makes `serve` apply pending migrations before listening, like `serve --migrate`. `AUTO_MIGRATE` is a deprecated alias, used only when `MIGRATE_ON_START` is unset. |
 | `HEALTHCHECK_URL` | (derived)               | Only for `membership healthcheck`: URL to probe instead of `http://127.0.0.1:<port of LISTEN_ADDR><BASE_URL path>/healthz`. |
 | `LOG_LEVEL`      | `info`                   | `debug`, `info`, `warn`, `error`. |
@@ -396,7 +396,8 @@ email (Email 1), which identifies them:
    entry, starts a session of `MEMBER_SESSION_TTL` (30 days) and sets the
    `clidive_session` cookie (with `COOKIE_DOMAIN` when set). It redirects to
    `next` if that is an in-app path (such as `/me`) or a URL on the scheme
-   and host of `LOGIN_RETURN_URL`; otherwise to `LOGIN_RETURN_URL`, or
+   and host of `LOGIN_RETURN_URL`; otherwise to `/admin/members` for an
+   admin or membership manager, to `LOGIN_RETURN_URL`, or
    the user's start page in the portal (a password sign-in redirects the
    same way). An unknown, used or expired link shows the sign-in page with
    "This sign-in link has expired or has already been used". The route
