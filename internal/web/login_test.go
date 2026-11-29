@@ -303,6 +303,29 @@ func TestLoginNext(t *testing.T) {
 	if got := w.Header().Get("Location"); got != "/admin/payments" {
 		t.Errorf("password login next: %q", got)
 	}
+
+	// A password sign-in goes the same way as a link: to LOGIN_RETURN_URL
+	// when there is no usable next, and to the portal without one.
+	admin := url.Values{"email": {"admin@example.org"}, "password": {"admin-password-123"}}
+	w = e.do(t, "POST", "/login", "", admin)
+	if got := w.Header().Get("Location"); got != "/admin/members" {
+		t.Errorf("password login without LOGIN_RETURN_URL: %q", got)
+	}
+	e = newEnv(t, "", func(o *Options) { o.LoginReturnURL = ret })
+	for next, want := range map[string]string{
+		"":                      "https://www.clidive.org/",
+		"https://evil.example/": "https://www.clidive.org/",
+		"/admin/payments":       "/admin/payments",
+	} {
+		form := url.Values{"next": {next}}
+		for k, v := range admin {
+			form[k] = v
+		}
+		w = e.do(t, "POST", "/login", "", form)
+		if got := w.Header().Get("Location"); got != want {
+			t.Errorf("password login next=%q with LOGIN_RETURN_URL: %q, want %q", next, got, want)
+		}
+	}
 }
 
 func TestLoginLinkRateLimits(t *testing.T) {
