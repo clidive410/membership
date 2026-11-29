@@ -19,7 +19,7 @@
       {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}
       {{if $k.UsesBookings}}<td class="num text-end">{{if .Spaces.Valid}}{{.Spaces.Int64}}{{end}}</td>{{end}}
       <td class="num text-end text-nowrap">{{pounds .Cost}}{{if and $k.UsesDeposit .Deposit.Valid}} ({{pounds .Deposit}}){{end}}{{with .CostNote}}<div class="small text-secondary">{{.}}</div>{{end}}</td>
-      {{if $k.UsesDeposit}}<td><code>{{.DepositCode}}</code></td>{{end}}
+      {{if $k.UsesDeposit}}<td>{{with .DepositCode}}<code>{{.}}</code>{{end}}</td>{{end}}
       <td>{{if .OrganiserMemberID.Valid}}{{.OrganiserName}}{{else}}<span class="badge bg-yellow-lt">not assigned</span>{{end}}</td>
       <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{$d.Path}}/events/{{.ID}}">Edit</a></td>
     </tr>{{end}}</tbody>

@@ -29,7 +29,7 @@
       {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}
       {{if $d.Members}}{{if $k.UsesBookings}}<td class="num text-end text-nowrap">{{if .Spaces.Valid}}{{$av.Left.Int64}} of {{.Spaces.Int64}}{{end}}</td>{{end}}
       <td class="num text-end text-nowrap">{{pounds .Cost}}{{if and $k.UsesDeposit .Deposit.Valid}} ({{pounds .Deposit}}){{end}}{{with .CostNote}}<div class="small text-secondary">{{.}}</div>{{end}}</td>
-      {{if $k.UsesDeposit}}<td><code>{{.DepositCode}}</code></td>{{end}}{{end}}
+      {{if $k.UsesDeposit}}<td>{{with .DepositCode}}<code>{{.}}</code>{{end}}</td>{{end}}{{end}}
       <td>{{.OrganiserName}}{{if and $d.Members .OrganiserEmail}}<div class="small"><a href="mailto:{{.OrganiserEmail}}">{{.OrganiserEmail}}</a></div>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
