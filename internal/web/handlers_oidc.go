@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -235,7 +236,17 @@ func (s *Server) allowFormRedirect(ctx context.Context, w http.ResponseWriter, c
 	if !ok {
 		return
 	}
-	w.Header().Set("Content-Security-Policy", strings.Replace(contentSecurityPolicy, "form-action 'self'", "form-action 'self' "+origin, 1))
+	allowFormAction(w, origin)
+}
+
+// allowFormAction adds origin to the response's form-action sources,
+// keeping any origin added before it.
+func allowFormAction(w http.ResponseWriter, origin string) {
+	csp := cmp.Or(w.Header().Get("Content-Security-Policy"), contentSecurityPolicy)
+	if strings.Contains(csp, " "+origin+";") || strings.Contains(csp, " "+origin+" ") {
+		return
+	}
+	w.Header().Set("Content-Security-Policy", strings.Replace(csp, "form-action 'self'", "form-action 'self' "+origin, 1))
 }
 
 // allowLoginRedirect applies allowFormRedirect for a login page whose
