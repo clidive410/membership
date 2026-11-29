@@ -80,7 +80,7 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 		t.Fatalf("counts after a refused booking: %d %d %d", b, w, l)
 	}
 	dee, err := add("Dee", programmes.StatusWaitlist)
-	if err != nil || dee.WaitlistPosition.Int64 != 1 || dee.ApprovedAt.Valid {
+	if err != nil || dee.WaitlistPosition.Int64 != 1 || dee.ApprovedAt.Valid || !dee.WaitlistedAt.Time.Equal(now) {
 		t.Fatalf("wait list: %+v %v", dee, err)
 	}
 	eli, _ := add("Eli", programmes.StatusWaitlist)
@@ -145,6 +145,9 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	if err := store.SetSpaces(ctx, dm, ev.ID, sql.NullInt64{Int64: 3, Valid: true}); err != nil {
 		t.Fatal(err)
 	}
+	if b, _ := store.Booking(ctx, bea.ID); b.WaitlistedAt.Valid {
+		t.Errorf("an accepted booking has no wait list date: %+v", b)
+	}
 	if changed, err := store.SetBookingStatus(ctx, dm, ev.ID, dee.ID, programmes.StatusApproved, now); err != nil || !changed || order() != "Bea:a Cal:a Dee:a Eli:w1 " {
 		t.Fatalf("approve from the wait list: %v %v %q", changed, err, order())
 	}
@@ -171,6 +174,20 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	// keeps the deposit record; cancelling takes them off both lists.
 	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, bea.ID, programmes.StatusWaitlist, now); err != nil || order() != "Cal:a Dee:a Eli:w1 Bea:w2 " {
 		t.Fatalf("back to the wait list: %v %q", err, order())
+	}
+	// Back on the list at a later moment: that moment is the new "since", and it goes with acceptance.
+	later := now.Add(48 * time.Hour)
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, dee.ID, programmes.StatusWaitlist, later); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := store.Booking(ctx, dee.ID); !b.WaitlistedAt.Time.Equal(later) {
+		t.Errorf("wait list date after moving back: %v", b.WaitlistedAt)
+	}
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, dee.ID, programmes.StatusApproved, later); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := store.Booking(ctx, dee.ID); b.WaitlistedAt.Valid {
+		t.Errorf("wait list date kept after acceptance: %v", b.WaitlistedAt)
 	}
 	// The deposit record stays: the club still holds the money.
 	if b, _ := store.Booking(ctx, bea.ID); !b.Paid() || b.ApprovedAt.Valid {

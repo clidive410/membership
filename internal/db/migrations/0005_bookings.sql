@@ -17,6 +17,7 @@ CREATE TABLE programme_bookings (
   member_id          INT UNSIGNED NOT NULL,
   status             VARCHAR(10)  NOT NULL CHECK (status IN ('requested', 'waitlist', 'approved', 'cancelled')),
   waitlist_position  INT          NULL COMMENT 'order on the wait list, 1 first; NULL in other statuses',
+  waitlisted_at      DATETIME     NULL COMMENT 'when the booking was last put on the wait list; NULL in other statuses',
   note               VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'the dive manager''s note, e.g. boat handler',
   approved_at        DATETIME     NULL,
   approved_by        VARCHAR(254) NOT NULL DEFAULT '',

@@ -223,6 +223,11 @@ func TestWaitlistFlow(t *testing.T) {
 	if eli.WaitlistPosition.Int64 != 1 || fay.WaitlistPosition.Int64 != 2 {
 		t.Fatalf("order: %d %d", eli.WaitlistPosition.Int64, fay.WaitlistPosition.Int64)
 	}
+	// The wait list says since when each member has been on it (27/10/2026 is the test's today).
+	if body := e.do(t, "GET", trip, ada, nil).Body.String(); !strings.Contains(body, "On the list since") || strings.Count(body, "27/10/2026") < 2 ||
+		!strings.Contains(body, "emailed 27/10/2026") || !strings.Contains(body, "not emailed") {
+		t.Error("the wait list should show when each member joined it, and whether they were emailed")
+	}
 	e.do(t, "POST", trip+"/bookings/"+itoa(fay.ID)+"/move", ada, url.Values{"dir": {"up"}})
 	if fay.WaitlistPosition.Int64 != 1 || eli.WaitlistPosition.Int64 != 2 {
 		t.Errorf("after moving up: %d %d", fay.WaitlistPosition.Int64, eli.WaitlistPosition.Int64)

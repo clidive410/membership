@@ -1003,12 +1003,13 @@ func (f *fakeProgrammes) setStatus(b *programmes.Booking, to string, a members.A
 	if to == programmes.StatusApproved && b.Status != programmes.StatusApproved && f.full(b.EventID) {
 		return programmes.ErrFull
 	}
-	b.Status, b.WaitlistPosition, b.ApprovedAt, b.ApprovedBy = to, sql.NullInt64{}, sql.NullTime{}, ""
+	b.Status, b.WaitlistPosition, b.ApprovedAt, b.ApprovedBy, b.WaitlistedAt = to, sql.NullInt64{}, sql.NullTime{}, "", sql.NullTime{}
 	switch to {
 	case programmes.StatusApproved:
 		b.ApprovedAt, b.ApprovedBy = sql.NullTime{Time: now, Valid: true}, a.Label
 	case programmes.StatusWaitlist:
 		b.WaitlistPosition = nid(1 << 20) // last, then renumbered
+		b.WaitlistedAt = sql.NullTime{Time: now, Valid: true}
 	}
 	f.renumber(b.EventID)
 	return nil

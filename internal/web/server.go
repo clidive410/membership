@@ -179,7 +179,7 @@ func New(opt Options) *Server {
 		tokenFailures: newLimiter(tokenFailuresPerIP, 15*time.Minute),
 		sendSem:       make(chan struct{}, maxPendingLinks),
 	}
-	s.pages = mustParseTemplates(opt.BasePath)
+	s.pages = mustParseTemplates(opt.BasePath, opt.Location)
 	return s
 }
 

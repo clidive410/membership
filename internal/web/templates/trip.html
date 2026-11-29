@@ -98,13 +98,14 @@
 <section class="card mb-3" aria-labelledby="waitlist">
   <div class="card-header"><h2 class="card-title" id="waitlist">Wait list</h2><span class="card-actions text-secondary small">{{len $d.Waiting}}</span></div>
   {{if $d.Waiting}}<div class="table-responsive"><table class="table table-vcenter card-table">
-    <thead><tr><th scope="col" class="w-1">#</th><th scope="col">Member</th>{{if $run}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+    <thead><tr><th scope="col" class="w-1">#</th><th scope="col">Member</th><th scope="col">On the list since</th>{{if $run}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $i, $row := $d.Waiting}}{{$b := $row.B}}<tr id="booking-{{$b.ID}}">
       <td class="num">{{$b.WaitlistPosition.Int64}}</td>
       <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
         {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
         {{range $row.Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}
         {{if $b.Paid}}<div class="small text-secondary">deposit on record, paid {{ukdate $b.DepositPaidOn}}</div>{{end}}</td>
+      <td class="num text-nowrap">{{clubDate $b.WaitlistedAt}}{{if $b.WaitlistEmailAt.Valid}}<div class="small text-secondary">emailed {{clubDate $b.WaitlistEmailAt}}</div>{{else}}<div class="small text-secondary">not emailed</div>{{end}}</td>
       {{if $run}}<td class="text-end"><div class="btn-list justify-content-end flex-nowrap">
         <form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/move"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <button type="submit" name="dir" value="up" class="btn btn-sm btn-ghost-secondary" aria-label="Move {{$b.MemberName}} up"{{if eq $i 0}} disabled{{end}}>{{icon "chevron-up"}}</button>

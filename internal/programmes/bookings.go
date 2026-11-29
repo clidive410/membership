@@ -62,12 +62,14 @@ type Booking struct {
 	BSACRenewalDue   sql.NullTime
 	Status           string
 	WaitlistPosition sql.NullInt64
-	Note             string
-	ApprovedAt       sql.NullTime
-	ApprovedBy       string
-	DepositPaidOn    sql.NullTime
-	DepositMarkedAt  sql.NullTime
-	DepositMarkedBy  string
+	// WaitlistedAt is when the booking was last put on the wait list.
+	WaitlistedAt    sql.NullTime
+	Note            string
+	ApprovedAt      sql.NullTime
+	ApprovedBy      string
+	DepositPaidOn   sql.NullTime
+	DepositMarkedAt sql.NullTime
+	DepositMarkedBy string
 	// When the "you are approved", "deposit received" and "you are on the
 	// wait list" emails were last sent for this booking.
 	ApprovedEmailAt, PaidEmailAt, WaitlistEmailAt sql.NullTime
@@ -104,14 +106,14 @@ func (b Booking) DaysUnpaid(now time.Time) int {
 }
 
 const bookingCols = `b.id, b.event_id, b.member_id, COALESCE(TRIM(CONCAT(m.first_name, ' ', m.last_name)), ''), COALESCE(m.email1, ''),
-	b.status, b.waitlist_position, b.note, b.approved_at, b.approved_by, b.deposit_paid_on, b.deposit_marked_at, b.deposit_marked_by, b.created_at,
+	b.status, b.waitlist_position, b.waitlisted_at, b.note, b.approved_at, b.approved_by, b.deposit_paid_on, b.deposit_marked_at, b.deposit_marked_by, b.created_at,
 	b.approved_email_at, b.paid_email_at, b.waitlist_email_at, m.membership_expiry, m.bsac_member_id, m.bsac_renewal_due`
 
 const bookingFrom = ` FROM programme_bookings b JOIN members m ON m.id = b.member_id`
 
 func scanBooking(sc scanner) (Booking, error) {
 	var b Booking
-	err := sc.Scan(&b.ID, &b.EventID, &b.MemberID, &b.MemberName, &b.MemberEmail, &b.Status, &b.WaitlistPosition, &b.Note,
+	err := sc.Scan(&b.ID, &b.EventID, &b.MemberID, &b.MemberName, &b.MemberEmail, &b.Status, &b.WaitlistPosition, &b.WaitlistedAt, &b.Note,
 		&b.ApprovedAt, &b.ApprovedBy, &b.DepositPaidOn, &b.DepositMarkedAt, &b.DepositMarkedBy, &b.CreatedAt,
 		&b.ApprovedEmailAt, &b.PaidEmailAt, &b.WaitlistEmailAt, &b.MembershipExpiry, &b.BSACMemberID, &b.BSACRenewalDue)
 	return b, err
@@ -212,17 +214,17 @@ func setStatus(ctx context.Context, tx *sql.Tx, e *Event, bookingID int64, from,
 	var err error
 	switch to {
 	case StatusApproved:
-		_, err = tx.ExecContext(ctx, `UPDATE programme_bookings SET status = 'approved', waitlist_position = NULL, approved_at = ?, approved_by = ? WHERE id = ?`,
+		_, err = tx.ExecContext(ctx, `UPDATE programme_bookings SET status = 'approved', waitlist_position = NULL, waitlisted_at = NULL, approved_at = ?, approved_by = ? WHERE id = ?`,
 			now.UTC(), a.Label, bookingID)
 	case StatusWaitlist:
 		var pos int64
 		if pos, err = nextWaitlistPosition(ctx, tx, e.ID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE programme_bookings SET status = 'waitlist', waitlist_position = ?, approved_at = NULL, approved_by = '' WHERE id = ?`,
-			pos, bookingID)
+		_, err = tx.ExecContext(ctx, `UPDATE programme_bookings SET status = 'waitlist', waitlist_position = ?, waitlisted_at = ?, approved_at = NULL, approved_by = '' WHERE id = ?`,
+			pos, now.UTC(), bookingID)
 	case StatusCancelled:
-		_, err = tx.ExecContext(ctx, `UPDATE programme_bookings SET status = 'cancelled', waitlist_position = NULL, approved_at = NULL, approved_by = '' WHERE id = ?`,
+		_, err = tx.ExecContext(ctx, `UPDATE programme_bookings SET status = 'cancelled', waitlist_position = NULL, waitlisted_at = NULL, approved_at = NULL, approved_by = '' WHERE id = ?`,
 			bookingID)
 	default:
 		return errors.New("unknown booking status " + strconv.Quote(to))

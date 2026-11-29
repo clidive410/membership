@@ -136,7 +136,7 @@ func dict(kv ...any) (map[string]any, error) {
 	return m, nil
 }
 
-func mustParseTemplates(base string) map[string]*pageTemplate {
+func mustParseTemplates(base string, loc *time.Location) map[string]*pageTemplate {
 	funcs := template.FuncMap{
 		"url":   func(p string) string { return base + p },
 		"asset": func(p string) string { return asset(base, p) },
@@ -195,6 +195,13 @@ func mustParseTemplates(base string) map[string]*pageTemplate {
 		},
 		"roleName": roleName,
 		"lower":    strings.ToLower,
+		// clubDate formats a moment as its day in club time, dd/mm/yyyy ("" when NULL).
+		"clubDate": func(t sql.NullTime) string {
+			if !t.Valid {
+				return ""
+			}
+			return t.Time.In(loc).Format("02/01/2006")
+		},
 		// ukday formats a day as dd/mm/yyyy.
 		"ukday":     func(t time.Time) string { return t.Format("02/01/2006") },
 		"tripName":  tripName,
