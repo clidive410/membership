@@ -41,8 +41,8 @@ type ProgrammeStore interface {
 	Bookings(ctx context.Context, eventID int64) ([]programmes.Booking, error)
 	Booking(ctx context.Context, id int64) (*programmes.Booking, error)
 	AddBooking(ctx context.Context, a members.Actor, eventID, memberID int64, status, note string, now time.Time) (*programmes.Booking, error)
-	SetBookingStatus(ctx context.Context, a members.Actor, bookingID int64, status string, now time.Time) (bool, error)
-	MoveWaitlist(ctx context.Context, a members.Actor, bookingID int64, up bool) error
+	SetBookingStatus(ctx context.Context, a members.Actor, eventID, bookingID int64, status string, now time.Time) (bool, error)
+	MoveWaitlist(ctx context.Context, a members.Actor, eventID, bookingID int64, up bool) error
 	SetDeposit(ctx context.Context, a members.Actor, bookingID int64, paidOn sql.NullTime, now time.Time) (bool, error)
 	SetSpaces(ctx context.Context, a members.Actor, eventID int64, spaces sql.NullInt64) error
 	MemberBookings(ctx context.Context, memberID int64, from, now time.Time) ([]programmes.MemberBooking, error)
@@ -610,6 +610,8 @@ func (s *Server) handleEventUpdate(w http.ResponseWriter, r *http.Request) {
 	if len(errs) == 0 {
 		err := s.opt.Programmes.UpdateEvent(r.Context(), principalFrom(r.Context()).Actor(), e)
 		switch {
+		case errors.Is(err, programmes.ErrBelowBooked):
+			errs["spaces"] = "More members than that are already accepted. Move someone to the wait list first."
 		case errors.Is(err, programmes.ErrCodeTaken):
 			errs["deposit_code"] = "Another " + strings.ToLower(kind.EventLabel) + " already uses this code."
 		case err != nil:

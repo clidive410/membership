@@ -154,7 +154,11 @@ func (s *Store) Booking(ctx context.Context, id int64) (*Booking, error) {
 // bookings and spaces are decided one after the other, and returns it with
 // its current counts.
 func lockEvent(ctx context.Context, tx *sql.Tx, id int64) (*Event, error) {
-	if _, err := tx.ExecContext(ctx, `SELECT id FROM programme_events WHERE id = ? FOR UPDATE`, id); err != nil {
+	var locked int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM programme_events WHERE id = ? FOR UPDATE`, id).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
 		return nil, err
 	}
 	return getEvent(ctx, tx, id, "")
@@ -288,21 +292,38 @@ func (s *Store) AddBooking(ctx context.Context, a members.Actor, eventID, member
 	return s.Booking(ctx, id)
 }
 
-// SetBookingStatus approves a booking, moves it (back) to the end of the
-// wait list or cancels it. ErrFull when approving would exceed the spaces.
-// It reports whether anything changed.
-func (s *Store) SetBookingStatus(ctx context.Context, a members.Actor, bookingID int64, status string, now time.Time) (bool, error) {
+// lockBooking locks the event and then the booking, which must belong to
+// it (ErrNotFound otherwise). The event lock comes first and is the
+// transaction's first statement: every change to an event's bookings waits
+// for it, and what is read afterwards (the counts, the wait list) is what the
+// previous holder committed. Reading anything before the lock would fix the
+// transaction's view too early and let two requests take the last space.
+func lockBooking(ctx context.Context, tx *sql.Tx, eventID, bookingID int64) (*Event, *Booking, error) {
+	e, err := lockEvent(ctx, tx, eventID)
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err := getBooking(ctx, tx, bookingID, " FOR UPDATE")
+	if err != nil {
+		return nil, nil, err
+	}
+	if b.EventID != eventID {
+		return nil, nil, ErrNotFound
+	}
+	return e, b, nil
+}
+
+// SetBookingStatus approves a booking of the event, moves it (back) to the
+// end of the wait list or cancels it. Errors: ErrNotFound when the booking
+// is not on this event, ErrFull when approving would exceed the spaces,
+// ErrEventClosed, and ErrNoMember when a cancelled booking of a member who
+// has been archived since is brought back. It reports whether anything
+// changed.
+func (s *Store) SetBookingStatus(ctx context.Context, a members.Actor, eventID, bookingID int64, status string, now time.Time) (bool, error) {
 	changed := false
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		b, err := getBooking(ctx, tx, bookingID, "")
+		e, b, err := lockBooking(ctx, tx, eventID, bookingID)
 		if err != nil {
-			return err
-		}
-		e, err := lockEvent(ctx, tx, b.EventID)
-		if err != nil {
-			return err
-		}
-		if b, err = getBooking(ctx, tx, bookingID, " FOR UPDATE"); err != nil { // again, now that the event is ours
 			return err
 		}
 		if b.Status == status {
@@ -310,6 +331,15 @@ func (s *Store) SetBookingStatus(ctx context.Context, a members.Actor, bookingID
 		}
 		if e.Cancelled() && status != StatusCancelled {
 			return ErrEventClosed
+		}
+		if b.Status == StatusCancelled {
+			var current bool
+			if err := tx.QueryRowContext(ctx, `SELECT deleted_at IS NULL FROM members WHERE id = ?`, b.MemberID).Scan(&current); err != nil {
+				return err
+			}
+			if !current {
+				return ErrNoMember
+			}
 		}
 		if err := setStatus(ctx, tx, e, b.ID, b.Status, status, a, now); err != nil {
 			return err
@@ -321,20 +351,18 @@ func (s *Store) SetBookingStatus(ctx context.Context, a members.Actor, bookingID
 	return changed, err
 }
 
-// MoveWaitlist moves a wait-listed booking one place up or down.
-func (s *Store) MoveWaitlist(ctx context.Context, a members.Actor, bookingID int64, up bool) error {
+// MoveWaitlist moves a wait-listed booking of the event one place up or
+// down. ErrNotFound when the booking is not on this event.
+func (s *Store) MoveWaitlist(ctx context.Context, a members.Actor, eventID, bookingID int64, up bool) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, _, err := lockBooking(ctx, tx, eventID, bookingID); err != nil {
+			return err
+		}
+		if err := renumberWaitlist(ctx, tx, eventID); err != nil {
+			return err
+		}
 		b, err := getBooking(ctx, tx, bookingID, "")
 		if err != nil {
-			return err
-		}
-		if _, err := lockEvent(ctx, tx, b.EventID); err != nil {
-			return err
-		}
-		if err := renumberWaitlist(ctx, tx, b.EventID); err != nil {
-			return err
-		}
-		if b, err = getBooking(ctx, tx, bookingID, " FOR UPDATE"); err != nil {
 			return err
 		}
 		if b.Status != StatusWaitlist {

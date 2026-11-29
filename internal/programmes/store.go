@@ -405,12 +405,16 @@ func (e *Event) auditFields() [][2]string {
 }
 
 // UpdateEvent saves e (by ID; the programme cannot change). ErrCodeTaken
-// when another event uses the deposit code.
+// when another event uses the deposit code, ErrBelowBooked when the spaces
+// would be fewer than the bookings already accepted.
 func (s *Store) UpdateEvent(ctx context.Context, a members.Actor, e *Event) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		old, err := getEvent(ctx, tx, e.ID, " FOR UPDATE")
 		if err != nil {
 			return err
+		}
+		if e.Spaces.Valid && e.Spaces.Int64 < old.Booked {
+			return ErrBelowBooked
 		}
 		changes := members.Changes{}
 		before, after := old.auditFields(), e.auditFields()

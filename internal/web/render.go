@@ -270,6 +270,7 @@ var flashes = map[string]string{
 	"access-revoked":        "Portal access removed: the login is disabled and signed out everywhere.",
 	"invite-sent":           "Invitation emailed: it carries a link to set a password, valid for 7 days.",
 	"trip-spaces":           "Number of spaces saved.",
+	"booking-unchanged":     "Nothing changed: this was already done.",
 	"booking-waitlisted":    "On the wait list. No email was sent.",
 	"booking-cancelled":     "Booking cancelled. No email was sent; a recorded deposit stays on record.",
 	"booking-approved":      "Accepted, and the email asking for the deposit has been sent.",

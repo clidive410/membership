@@ -1,7 +1,9 @@
 package web
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -100,6 +102,9 @@ func (s *Server) loadBooking(w http.ResponseWriter, r *http.Request, t *programm
 	return b, true
 }
 
+// tripHasDeposit reports whether the trip asks for a deposit.
+func tripHasDeposit(t *programmes.Trip) bool { return t.Deposit.Valid && t.Deposit.Pence > 0 }
+
 func tripPath(id int64) string { return "/trips/" + strconv.FormatInt(id, 10) }
 
 func (s *Server) tripRedirect(w http.ResponseWriter, r *http.Request, t *programmes.Trip, flash string) {
@@ -156,6 +161,7 @@ type tripData struct {
 	Members                      []programmes.Organiser // who can be added
 	Today                        string                 // dd/mm/yyyy
 	PaymentDetailsSet            bool
+	HasDeposit                   bool // the trip asks for a deposit
 	Form                         url.Values
 	Error                        string
 }
@@ -166,7 +172,8 @@ func (s *Server) renderTrip(w http.ResponseWriter, r *http.Request, status int, 
 		s.serverError(w, r, err)
 		return
 	}
-	d := tripData{T: t, Kind: kind, Access: acc, Path: s.url(tripPath(t.ID)), Today: s.today().Format(ukDateLayout), Form: form, Error: errMsg}
+	d := tripData{T: t, Kind: kind, Access: acc, Path: s.url(tripPath(t.ID)), Today: s.today().Format(ukDateLayout), Form: form, Error: errMsg,
+		HasDeposit: tripHasDeposit(t)}
 	if d.Form == nil {
 		d.Form = url.Values{}
 	}
@@ -259,16 +266,34 @@ type confirmData struct {
 	What    string // what will happen, e.g. "Accept Bea Diver on this trip"
 	Button  string // e.g. "Accept and send the email"
 	Msg     mail.Message
+	ToName  string     // the member's name
+	Digest  string     // of Msg: posted back as "confirm"
 	Fields  url.Values // the posted fields, to post again
 	Warning string
+	// Addresses: show the email addresses. Not for the Treasurer, who
+	// sees names only.
+	Addresses bool
 }
 
-// confirmEmail reports whether the posted form has been confirmed. If not,
-// it renders the confirmation page: what will happen, the email exactly as
-// it will be sent, and the same form to post again with confirm=1.
-func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *programmes.Trip, what, button, warning string, msg mail.Message) bool {
-	if r.PostForm.Get("confirm") == "1" {
+// emailDigest identifies an email's recipient and words. The confirmation
+// page posts it back, so that what is sent is what was shown.
+func emailDigest(m mail.Message) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{m.To, m.ReplyTo, m.ReplyToName, m.Subject, m.Text, m.HTML}, "\x00")))
+	return hex.EncodeToString(sum[:12])
+}
+
+// confirmEmail reports whether the posted form confirms exactly this email.
+// If not, it renders the confirmation page: what will happen, the email as
+// it will be sent, and the same form to post again with the email's digest
+// as "confirm". An email that has changed since it was shown (the payment
+// details were edited, say) is shown again rather than sent unseen.
+func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *programmes.Trip, acc tripAccess, toName, what, button, warning string, msg mail.Message) bool {
+	digest, got := emailDigest(msg), r.PostForm.Get("confirm")
+	if got == digest {
 		return true
+	}
+	if got != "" {
+		warning = strings.TrimSpace("This email has changed since you were shown it. Please read it again before sending. " + warning)
 	}
 	fields := url.Values{}
 	for k, v := range r.PostForm {
@@ -277,7 +302,7 @@ func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *program
 		}
 	}
 	s.render(w, r, http.StatusOK, "tripconfirm", "Confirm", confirmData{T: t, Path: s.url(tripPath(t.ID)), Action: s.url(r.URL.Path),
-		What: what, Button: button, Msg: msg, Fields: fields, Warning: warning})
+		What: what, Button: button, Msg: msg, ToName: toName, Digest: digest, Fields: fields, Warning: warning, Addresses: acc.Run})
 	return false
 }
 
@@ -285,13 +310,13 @@ func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *program
 // returns a flash suffix: "" when sent, "-noemail" when the email failed
 // (the change itself is already saved).
 func (s *Server) sendBookingEmail(r *http.Request, t *programmes.Trip, b *programmes.Booking, which string, msg mail.Message) string {
-	err := s.opt.Mailer.Send(r.Context(), msg)
-	if err == nil {
-		err = s.opt.Programmes.MarkEmailed(r.Context(), b.ID, which, s.opt.Now())
-	}
-	if err != nil {
+	if err := s.opt.Mailer.Send(r.Context(), msg); err != nil {
 		s.opt.Log.Error("booking email failed", "trip", t.ID, "booking", b.ID, "email", which, "err", err)
 		return "-noemail"
+	}
+	// The email is out: failing to note it must not read as "not sent".
+	if err := s.opt.Programmes.MarkEmailed(r.Context(), b.ID, which, s.opt.Now()); err != nil {
+		s.opt.Log.Error("booking email sent but not recorded", "trip", t.ID, "booking", b.ID, "email", which, "err", err)
 	}
 	s.opt.Log.Info("booking email sent", "trip", t.ID, "booking", b.ID, "email", which, "by", principalFrom(r.Context()).UserID)
 	return ""
@@ -350,6 +375,7 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := principalFrom(r.Context()).Actor()
+	var confirmed *mail.Message // the email the dive manager has seen and confirmed
 	if status == programmes.StatusApproved {
 		// The email goes out with the booking: show it first.
 		m, err := s.opt.Members.GetMember(r.Context(), memberID)
@@ -365,9 +391,10 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, r, err)
 				return
 			}
-			if !s.confirmEmail(w, r, t, "Accept "+preview.MemberName+" on this trip", "Accept and send the email", warning, msg) {
+			if !s.confirmEmail(w, r, t, acc, preview.MemberName, "Accept "+preview.MemberName+" on this trip", "Accept and send the email", warning, msg) {
 				return
 			}
+			confirmed = &msg
 		}
 	}
 	b, err := s.opt.Programmes.AddBooking(r.Context(), actor, t.ID, memberID, status, note, s.opt.Now())
@@ -383,23 +410,19 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 	case status == programmes.StatusWaitlist:
 		s.tripRedirect(w, r, t, "booking-waitlisted")
 	default:
-		s.tripRedirect(w, r, t, "booking-approved"+s.emailApproved(r, t, b))
+		s.tripRedirect(w, r, t, "booking-approved"+s.emailApproved(r, t, b, confirmed))
 	}
 }
 
-// emailApproved sends the "accepted" email for a booking that has just
-// been approved and returns the flash suffix ("-nomail" when the member has
-// no email address).
-func (s *Server) emailApproved(r *http.Request, t *programmes.Trip, b *programmes.Booking) string {
-	if b.MemberEmail == "" {
+// emailApproved sends the "accepted" email that was confirmed for a booking
+// that has just been approved, and returns the flash suffix. Without a
+// confirmed email nothing is sent: the member had no email address when the
+// dive manager was asked.
+func (s *Server) emailApproved(r *http.Request, t *programmes.Trip, b *programmes.Booking, confirmed *mail.Message) string {
+	if confirmed == nil {
 		return "-noaddress"
 	}
-	msg, _, err := s.bookingMessage(r, programmes.EmailApproved, t, b)
-	if err != nil {
-		s.opt.Log.Error("booking email failed", "trip", t.ID, "booking", b.ID, "err", err)
-		return "-noemail"
-	}
-	return s.sendBookingEmail(r, t, b, programmes.EmailApproved, msg)
+	return s.sendBookingEmail(r, t, b, programmes.EmailApproved, *confirmed)
 }
 
 // handleBookingStatus accepts a booking from the wait list (to=approved),
@@ -424,6 +447,7 @@ func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	full := "The trip is full. Raise the number of spaces before accepting " + b.MemberName + "."
 	approving := to == programmes.StatusApproved && b.Status != programmes.StatusApproved
+	var confirmed *mail.Message
 	if approving {
 		if t.Availability().Full() {
 			s.renderTrip(w, r, http.StatusUnprocessableEntity, t, kind, acc, nil, full)
@@ -437,12 +461,13 @@ func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 				s.serverError(w, r, err)
 				return
 			}
-			if !s.confirmEmail(w, r, t, "Accept "+b.MemberName+" on this trip", "Accept and send the email", warning, msg) {
+			if !s.confirmEmail(w, r, t, acc, b.MemberName, "Accept "+b.MemberName+" on this trip", "Accept and send the email", warning, msg) {
 				return
 			}
+			confirmed = &msg
 		}
 	}
-	changed, err := s.opt.Programmes.SetBookingStatus(r.Context(), principalFrom(r.Context()).Actor(), b.ID, to, s.opt.Now())
+	changed, err := s.opt.Programmes.SetBookingStatus(r.Context(), principalFrom(r.Context()).Actor(), t.ID, b.ID, to, s.opt.Now())
 	switch {
 	case errors.Is(err, programmes.ErrFull):
 		s.renderTrip(w, r, http.StatusUnprocessableEntity, t, kind, acc, nil, full)
@@ -450,16 +475,24 @@ func (s *Server) handleBookingStatus(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, programmes.ErrEventClosed):
 		s.renderTrip(w, r, http.StatusUnprocessableEntity, t, kind, acc, nil, "This trip is cancelled.")
 		return
+	case errors.Is(err, programmes.ErrNoMember):
+		s.renderTrip(w, r, http.StatusUnprocessableEntity, t, kind, acc, nil, b.MemberName+" is no longer a current member.")
+		return
+	case errors.Is(err, programmes.ErrNotFound):
+		s.renderError(w, r, http.StatusNotFound, "No such booking.")
+		return
 	case err != nil:
 		s.serverError(w, r, err)
 		return
 	}
+	if !changed {
+		s.tripRedirect(w, r, t, "booking-unchanged") // a double submit: say nothing about emails
+		return
+	}
 	flash := map[string]string{programmes.StatusApproved: "booking-approved", programmes.StatusWaitlist: "booking-waitlisted",
 		programmes.StatusCancelled: "booking-cancelled"}[to]
-	if changed && approving {
-		if nb, err := s.opt.Programmes.Booking(r.Context(), b.ID); err == nil {
-			flash += s.emailApproved(r, t, nb)
-		}
+	if approving {
+		flash += s.emailApproved(r, t, b, confirmed)
 	}
 	s.tripRedirect(w, r, t, flash)
 }
@@ -482,7 +515,7 @@ func (s *Server) handleBookingMove(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusBadRequest, "Unknown action.")
 		return
 	}
-	if err := s.opt.Programmes.MoveWaitlist(r.Context(), principalFrom(r.Context()).Actor(), b.ID, dir == "up"); err != nil {
+	if err := s.opt.Programmes.MoveWaitlist(r.Context(), principalFrom(r.Context()).Actor(), t.ID, b.ID, dir == "up"); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -525,18 +558,26 @@ func (s *Server) handleBookingDeposit(w http.ResponseWriter, r *http.Request) {
 	case b.Status != programmes.StatusApproved:
 		fail("A deposit can only be recorded for a member who is accepted on the trip.")
 		return
+	case t.Cancelled():
+		fail("This trip is cancelled.")
+		return
+	case !tripHasDeposit(t):
+		fail("This trip has no deposit. The Diving Officer sets the deposit on the programme.")
+		return
 	}
 	first := !b.Paid()
+	var confirmed *mail.Message
 	if first && b.MemberEmail != "" {
 		msg, _, err := s.bookingMessage(r, programmes.EmailPaid, t, b)
 		if err != nil {
 			s.serverError(w, r, err)
 			return
 		}
-		if !s.confirmEmail(w, r, t, "Record the deposit of "+b.MemberName+", paid on "+paidOn.Time.Format(ukDateLayout),
+		if !s.confirmEmail(w, r, t, acc, b.MemberName, "Record the deposit of "+b.MemberName+", paid on "+paidOn.Time.Format(ukDateLayout),
 			"Record and send the email", "", msg) {
 			return
 		}
+		confirmed = &msg
 	}
 	nowPaid, err := s.opt.Programmes.SetDeposit(r.Context(), actor, b.ID, paidOn, s.opt.Now())
 	switch {
@@ -547,17 +588,17 @@ func (s *Server) handleBookingDeposit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	flash := "deposit-paid"
+	flash := "deposit-updated"
 	if nowPaid {
-		if b.MemberEmail == "" {
-			flash += "-noaddress"
-		} else if msg, _, err := s.bookingMessage(r, programmes.EmailPaid, t, b); err != nil {
-			flash += "-noemail"
-		} else {
-			flash += s.sendBookingEmail(r, t, b, programmes.EmailPaid, msg)
+		// Only the email that was shown and confirmed is sent.
+		switch {
+		case confirmed != nil:
+			flash = "deposit-paid" + s.sendBookingEmail(r, t, b, programmes.EmailPaid, *confirmed)
+		case b.MemberEmail == "":
+			flash = "deposit-paid-noaddress"
+		default:
+			flash = "deposit-paid-noemail"
 		}
-	} else {
-		flash = "deposit-updated"
 	}
 	s.tripRedirect(w, r, t, flash)
 }
@@ -584,6 +625,9 @@ func (s *Server) handleBookingEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	fail := func(msg string) { s.renderTrip(w, r, http.StatusUnprocessableEntity, t, kind, acc, nil, msg) }
 	switch {
+	case t.Cancelled():
+		fail("This trip is cancelled.")
+		return
 	case b.Status != programmes.StatusApproved:
 		fail(b.MemberName + " is not accepted on this trip.")
 		return
@@ -599,7 +643,7 @@ func (s *Server) handleBookingEmail(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if !s.confirmEmail(w, r, t, "Send this email to "+b.MemberName+" again", "Send the email", warning, msg) {
+	if !s.confirmEmail(w, r, t, acc, b.MemberName, "Send this email to "+b.MemberName+" again", "Send the email", warning, msg) {
 		return
 	}
 	s.tripRedirect(w, r, t, "email-sent"+s.sendBookingEmail(r, t, b, which, msg))

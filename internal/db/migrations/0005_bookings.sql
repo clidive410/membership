@@ -9,6 +9,8 @@ INSERT IGNORE INTO roles (name, description) VALUES
 --   waitlist  waiting, in waitlist_position order
 --   cancelled no longer on the trip (kept for the record, can be re-added)
 --   requested reserved for members asking for a place themselves (not used yet)
+-- Members are archived, not deleted; a member with bookings cannot be deleted
+-- (RESTRICT), so a deposit record never disappears with them.
 CREATE TABLE programme_bookings (
   id                 INT UNSIGNED NOT NULL AUTO_INCREMENT,
   event_id           INT UNSIGNED NOT NULL,
@@ -30,7 +32,7 @@ CREATE TABLE programme_bookings (
   KEY ix_programme_bookings_member (member_id),
   KEY ix_programme_bookings_status (event_id, status),
   CONSTRAINT fk_programme_bookings_event FOREIGN KEY (event_id) REFERENCES programme_events (id) ON DELETE CASCADE,
-  CONSTRAINT fk_programme_bookings_member FOREIGN KEY (member_id) REFERENCES members (id) ON DELETE CASCADE
+  CONSTRAINT fk_programme_bookings_member FOREIGN KEY (member_id) REFERENCES members (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Small pieces of text the committee edits in the portal, e.g. the bank

@@ -249,6 +249,9 @@ func (f *fakeProgrammes) UpdateEvent(_ context.Context, a members.Actor, e *prog
 	if old == nil {
 		return programmes.ErrNotFound
 	}
+	if booked, _ := f.counts(e.ID); e.Spaces.Valid && e.Spaces.Int64 < booked {
+		return programmes.ErrBelowBooked
+	}
 	if f.codeTaken(e.DepositCode, e.ID) {
 		return programmes.ErrCodeTaken
 	}
@@ -892,6 +895,10 @@ func (f *fakeProgrammes) counts(eventID int64) (booked, waiting int64) {
 	return
 }
 
+func (f *fakeProgrammes) usesBookings(kind string) bool {
+	return slices.ContainsFunc(f.kinds, func(k programmes.Kind) bool { return k.Slug == kind && k.UsesBookings })
+}
+
 func (f *fakeProgrammes) tripOf(e programmes.Event) programmes.Trip {
 	e = f.withOrganiser(e)
 	e.Booked, e.Waiting = f.counts(e.ID)
@@ -905,7 +912,7 @@ func (f *fakeProgrammes) Trips(_ context.Context, organiser int64, from time.Tim
 	var out []programmes.Trip
 	for _, e := range f.events {
 		p := f.byID(e.ProgrammeID)
-		if p == nil || p.KindSlug != "dive" || e.Cancelled() || e.LastDay().Before(from) || (organiser != 0 && e.OrganiserMemberID.Int64 != organiser) {
+		if p == nil || !f.usesBookings(p.KindSlug) || e.Cancelled() || e.LastDay().Before(from) || (organiser != 0 && e.OrganiserMemberID.Int64 != organiser) {
 			continue
 		}
 		out = append(out, f.tripOf(e))
@@ -1048,15 +1055,27 @@ func (f *fakeProgrammes) AddBooking(_ context.Context, a members.Actor, eventID,
 	return &c, nil
 }
 
-func (f *fakeProgrammes) SetBookingStatus(_ context.Context, a members.Actor, id int64, status string, now time.Time) (bool, error) {
+func (f *fakeProgrammes) SetBookingStatus(_ context.Context, a members.Actor, eventID, id int64, status string, now time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	b := f.booking(id)
-	if b == nil {
+	if b == nil || b.EventID != eventID {
 		return false, programmes.ErrNotFound
 	}
 	if b.Status == status {
 		return false, nil
+	}
+	if f.event(eventID).Cancelled() && status != programmes.StatusCancelled {
+		return false, programmes.ErrEventClosed
+	}
+	if b.Status == programmes.StatusCancelled {
+		f.fm.mu.Lock()
+		m, ok := f.fm.members[b.MemberID]
+		gone := !ok || m.Archived()
+		f.fm.mu.Unlock()
+		if gone {
+			return false, programmes.ErrNoMember
+		}
 	}
 	if err := f.setStatus(b, status, a, now); err != nil {
 		return false, err
@@ -1065,11 +1084,14 @@ func (f *fakeProgrammes) SetBookingStatus(_ context.Context, a members.Actor, id
 	return true, nil
 }
 
-func (f *fakeProgrammes) MoveWaitlist(_ context.Context, a members.Actor, id int64, up bool) error {
+func (f *fakeProgrammes) MoveWaitlist(_ context.Context, a members.Actor, eventID, id int64, up bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	b := f.booking(id)
-	if b == nil || b.Status != programmes.StatusWaitlist {
+	if b == nil || b.EventID != eventID {
+		return programmes.ErrNotFound
+	}
+	if b.Status != programmes.StatusWaitlist {
 		return nil
 	}
 	other := b.WaitlistPosition.Int64 + 1
@@ -1095,6 +1117,9 @@ func (f *fakeProgrammes) SetDeposit(_ context.Context, a members.Actor, id int64
 	}
 	if b.Status != programmes.StatusApproved && paidOn.Valid {
 		return false, programmes.ErrNotApproved
+	}
+	if members.FormatDate(b.DepositPaidOn) == members.FormatDate(paidOn) {
+		return false, nil // unchanged: nothing written, as in the store
 	}
 	first := paidOn.Valid && !b.DepositPaidOn.Valid
 	b.DepositPaidOn, b.DepositMarkedBy = paidOn, a.Label

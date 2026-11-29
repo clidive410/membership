@@ -2,7 +2,9 @@ package web
 
 import (
 	"errors"
+	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +33,24 @@ func newTripEnv(t *testing.T) *progEnv {
 const trip = "/trips/11"
 
 var errSend = errors.New("smtp is down")
+
+var confirmRE = regexp.MustCompile(`name="confirm" value="([0-9a-f]+)"`)
+
+// confirm posts a form and, when the answer is the page that asks to
+// confirm an email, posts it again with that page's confirmation value, as
+// pressing its button does. It returns the last answer.
+func (e *progEnv) confirm(t *testing.T, path, session string, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	form.Del("confirm")
+	w := e.do(t, "POST", path, session, form)
+	m := confirmRE.FindStringSubmatch(w.Body.String())
+	if w.Code != 200 || m == nil {
+		return w
+	}
+	form.Set("confirm", m[1])
+	form.Del("csrf_token")
+	return e.do(t, "POST", path, session, form)
+}
 
 func (e *progEnv) bookingOf(memberID int64) *programmes.Booking {
 	for _, b := range e.fp.bookings {
@@ -115,14 +135,20 @@ func TestAcceptConfirmsTheEmail(t *testing.T) {
 		t.Fatalf("the first post must only ask: %d, %d bookings, %d emails", w.Code, len(e.fp.bookings), len(e.fs.sent()))
 	}
 	for _, want := range []string{"Accept Dee Diver on this trip", "dee@example.org", "Ada Anchor &lt;ada@example.org&gt;", "£200", "27SPAIN",
-		"sort code 00-00-00", "Your place is not secured yet", `name="confirm" value="1"`, `name="member" value="dee diver"`,
+		"sort code 00-00-00", "Your place is not secured yet", `name="confirm" value="`, `name="member" value="dee diver"`,
 		`name="note" value="boat handler"`, "Accept and send the email", "Cancel, change nothing"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("confirmation page lacks %q", want)
 		}
 	}
+	// A confirmation that is not this email's is not a confirmation: the
+	// page is shown again and still nothing is saved or sent.
 	form.Set("confirm", "1")
-	w = e.do(t, "POST", trip+"/bookings", ada, form)
+	if w := e.do(t, "POST", trip+"/bookings", ada, form); w.Code != 200 || len(e.fp.bookings) != 0 || len(e.fs.sent()) != 0 ||
+		!strings.Contains(w.Body.String(), "has changed since you were shown it") {
+		t.Fatalf("a made-up confirmation: %d, %d bookings, %d emails", w.Code, len(e.fp.bookings), len(e.fs.sent()))
+	}
+	w = e.confirm(t, trip+"/bookings", ada, form)
 	if w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=booking-approved" {
 		t.Fatalf("confirmed: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
@@ -158,14 +184,14 @@ func TestWaitlistFlow(t *testing.T) {
 	add := func(name, as string, confirm bool) int {
 		f := url.Values{"member": {name}, "as": {as}}
 		if confirm {
-			f.Set("confirm", "1")
+			return e.confirm(t, trip+"/bookings", ada, f).Code
 		}
 		return e.do(t, "POST", trip+"/bookings", ada, f).Code
 	}
 	if add("Dee Diver", "approved", true) != 303 || add("Bob Buoy", "approved", true) != 303 {
 		t.Fatal("filling the trip")
 	}
-	w := e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"approved"}, "confirm": {"1"}})
+	w := e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"approved"}})
 	if w.Code != 422 || !strings.Contains(w.Body.String(), "The trip is full") || e.bookingOf(5) != nil {
 		t.Fatalf("third acceptance on two spaces: %d", w.Code)
 	}
@@ -189,7 +215,7 @@ func TestWaitlistFlow(t *testing.T) {
 	}
 	// Accepting from the wait list while full is refused before any email.
 	status := trip + "/bookings/" + itoa(eli.ID) + "/status"
-	if w := e.do(t, "POST", status, ada, url.Values{"to": {"approved"}, "confirm": {"1"}}); w.Code != 422 || eli.Status != programmes.StatusWaitlist {
+	if w := e.confirm(t, status, ada, url.Values{"to": {"approved"}}); w.Code != 422 || eli.Status != programmes.StatusWaitlist {
 		t.Errorf("accept when full: %d", w.Code)
 	}
 	// Raising the spaces makes room; fewer than accepted is refused.
@@ -209,7 +235,7 @@ func TestWaitlistFlow(t *testing.T) {
 		!strings.Contains(w.Body.String(), "Clidive membership ends 31 Mar 2027") {
 		t.Fatalf("accepting from the wait list must ask first, and the email warns about the membership: %d", w.Code)
 	}
-	if w := e.do(t, "POST", status, ada, url.Values{"to": {"approved"}, "confirm": {"1"}}); w.Code != 303 || eli.Status != programmes.StatusApproved ||
+	if w := e.confirm(t, status, ada, url.Values{"to": {"approved"}}); w.Code != 303 || eli.Status != programmes.StatusApproved ||
 		len(e.fs.sent()) != before+1 || fay.WaitlistPosition.Int64 != 1 {
 		t.Fatalf("confirmed acceptance: %d, %d emails", w.Code, len(e.fs.sent()))
 	}
@@ -237,15 +263,15 @@ func TestWaitlistFlow(t *testing.T) {
 func TestDepositFlow(t *testing.T) {
 	e := newTripEnv(t)
 	ada, tess, bob := e.fa.session("ada@example.org"), e.fa.session("tess@example.org"), e.fa.session("bob@example.org")
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}, "confirm": {"1"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
 	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
 	dee, eli := e.bookingOf(4), e.bookingOf(5)
 	deposit := trip + "/bookings/" + itoa(dee.ID) + "/deposit"
-	if w := e.do(t, "POST", deposit, bob, url.Values{"paid_on": {"20/10/2026"}, "confirm": {"1"}}); w.Code != 403 || dee.Paid() {
+	if w := e.confirm(t, deposit, bob, url.Values{"paid_on": {"20/10/2026"}}); w.Code != 403 || dee.Paid() {
 		t.Fatalf("another member recording a deposit: %d", w.Code)
 	}
 	for name, bad := range map[string]string{"empty": "", "american": "10/20/2026", "future": "28/10/2026", "words": "yesterday"} {
-		if w := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {bad}, "confirm": {"1"}}); w.Code != 422 || dee.Paid() {
+		if w := e.confirm(t, deposit, tess, url.Values{"paid_on": {bad}}); w.Code != 422 || dee.Paid() {
 			t.Errorf("bad date (%s): %d", name, w.Code)
 		}
 	}
@@ -254,7 +280,7 @@ func TestDepositFlow(t *testing.T) {
 		!strings.Contains(w.Body.String(), "Your place is confirmed") {
 		t.Fatalf("recording a deposit must ask first: %d", w.Code)
 	}
-	w = e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"20/10/2026"}, "confirm": {"1"}})
+	w = e.confirm(t, deposit, tess, url.Values{"paid_on": {"20/10/2026"}})
 	if w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=deposit-paid" || !dee.Paid() || dee.DepositMarkedBy != "tess@example.org" || !dee.PaidEmailAt.Valid {
 		t.Fatalf("confirmed deposit: %d %q %+v", w.Code, w.Header().Get("Location"), dee)
 	}
@@ -267,7 +293,7 @@ func TestDepositFlow(t *testing.T) {
 	if w := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"19/10/2026"}}); w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=deposit-updated" || len(e.fs.sent()) != 2 {
 		t.Errorf("changing the date: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if w := e.do(t, "POST", trip+"/bookings/"+itoa(eli.ID)+"/deposit", tess, url.Values{"paid_on": {"20/10/2026"}, "confirm": {"1"}}); w.Code != 422 || eli.Paid() {
+	if w := e.confirm(t, trip+"/bookings/"+itoa(eli.ID)+"/deposit", tess, url.Values{"paid_on": {"20/10/2026"}}); w.Code != 422 || eli.Paid() {
 		t.Errorf("deposit for someone on the wait list: %d", w.Code)
 	}
 	// The record survives a cancellation (the club keeps the money) until someone removes it.
@@ -286,7 +312,7 @@ func TestResendAndFailedEmail(t *testing.T) {
 	e := newTripEnv(t)
 	ada, tess := e.fa.session("ada@example.org"), e.fa.session("tess@example.org")
 	e.fs.err = errSend
-	w := e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}, "confirm": {"1"}})
+	w := e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
 	dee := e.bookingOf(4)
 	if w.Header().Get("Location") != "/trips/11?flash=booking-approved-noemail" || dee == nil || dee.Status != programmes.StatusApproved || dee.ApprovedEmailAt.Valid {
 		t.Fatalf("failed email on accept: %q %+v", w.Header().Get("Location"), dee)
@@ -299,16 +325,16 @@ func TestResendAndFailedEmail(t *testing.T) {
 	if w := e.do(t, "POST", email, ada, url.Values{"email": {"approved"}}); w.Code != 200 || len(e.fs.sent()) != 0 || !strings.Contains(w.Body.String(), "Send this email to Dee Diver again") {
 		t.Fatalf("resend must ask: %d", w.Code)
 	}
-	if w := e.do(t, "POST", email, ada, url.Values{"email": {"approved"}, "confirm": {"1"}}); w.Code != 303 || len(e.fs.sent()) != 1 || !dee.ApprovedEmailAt.Valid {
+	if w := e.confirm(t, email, ada, url.Values{"email": {"approved"}}); w.Code != 303 || len(e.fs.sent()) != 1 || !dee.ApprovedEmailAt.Valid {
 		t.Fatalf("resend: %d", w.Code)
 	}
-	if w := e.do(t, "POST", email, ada, url.Values{"email": {"paid"}, "confirm": {"1"}}); w.Code != 422 || len(e.fs.sent()) != 1 {
+	if w := e.confirm(t, email, ada, url.Values{"email": {"paid"}}); w.Code != 422 || len(e.fs.sent()) != 1 {
 		t.Errorf("deposit email without a deposit: %d", w.Code)
 	}
-	if w := e.do(t, "POST", email, tess, url.Values{"email": {"approved"}, "confirm": {"1"}}); w.Code != 403 {
+	if w := e.confirm(t, email, tess, url.Values{"email": {"approved"}}); w.Code != 403 {
 		t.Errorf("the Treasurer resending the acceptance: %d", w.Code)
 	}
-	if w := e.do(t, "POST", email, ada, url.Values{"email": {"newsletter"}, "confirm": {"1"}}); w.Code != 400 {
+	if w := e.confirm(t, email, ada, url.Values{"email": {"newsletter"}}); w.Code != 400 {
 		t.Errorf("unknown email: %d", w.Code)
 	}
 	// Without payment details the confirmation warns, and the email points to the dive manager.
@@ -342,7 +368,7 @@ func TestPaymentDetails(t *testing.T) {
 func TestMyTripsAndSpacesLeft(t *testing.T) {
 	e := newTripEnv(t)
 	ada, dee := e.fa.session("ada@example.org"), e.fa.session("dee@example.org")
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}, "confirm": {"1"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
 	if body := e.do(t, "GET", "/me", dee, nil).Body.String(); strings.Contains(body, "Spain") {
 		t.Error("a member must not learn of a trip from their page before the programme is released")
 	}
@@ -363,12 +389,12 @@ func TestMyTripsAndSpacesLeft(t *testing.T) {
 	if *mem.Events[i].Spaces != 2 || *mem.Events[i].SpacesLeft != 1 || mem.Events[i].Full {
 		t.Errorf("spaces left after one acceptance: %+v", mem.Events[i])
 	}
-	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"approved"}, "confirm": {"1"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"approved"}})
 	_, pub := e.api(t, "/api/programmes/dive/2027", "")
 	if !pub.Events[0].Full || pub.Events[0].Spaces != nil {
 		t.Errorf("a full trip in the public view: %+v", pub.Events[0])
 	}
-	e.do(t, "POST", trip+"/bookings/"+itoa(e.bookingOf(4).ID)+"/deposit", ada, url.Values{"paid_on": {"01/10/2026"}, "confirm": {"1"}})
+	e.confirm(t, trip+"/bookings/"+itoa(e.bookingOf(4).ID)+"/deposit", ada, url.Values{"paid_on": {"01/10/2026"}})
 	if body := e.do(t, "GET", "/me", dee, nil).Body.String(); !strings.Contains(body, "confirmed") || !strings.Contains(body, "deposit received 01/10/2026") {
 		t.Error("a paid place should read confirmed")
 	}
@@ -391,5 +417,171 @@ func TestGrantTreasurer(t *testing.T) {
 	}
 	if w := e.do(t, "GET", "/admin/programmes", bob, nil); w.Code != 403 {
 		t.Errorf("treasurer on the programmes: %d", w.Code)
+	}
+}
+
+// The Treasurer confirms deposit emails without being shown anyone's email
+// address, and has none of the dive manager's actions.
+func TestTreasurerSeesNoAddresses(t *testing.T) {
+	e := newTripEnv(t)
+	ada, tess := e.fa.session("ada@example.org"), e.fa.session("tess@example.org")
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
+	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	dee, eli := e.bookingOf(4), e.bookingOf(5)
+	deposit := trip + "/bookings/" + itoa(dee.ID) + "/deposit"
+	page := e.do(t, "POST", deposit, tess, url.Values{"paid_on": {"20/10/2026"}}).Body.String()
+	if !strings.Contains(page, "Dee Diver") || !strings.Contains(page, "Ada Anchor") || !strings.Contains(page, "Your place is confirmed") {
+		t.Fatal("the Treasurer's confirmation page should name the member and the dive manager and show the email")
+	}
+	for _, address := range []string{"dee@example.org", "ada@example.org"} {
+		if strings.Contains(page, address) {
+			t.Errorf("the Treasurer's confirmation page shows %s", address)
+		}
+	}
+	// The dive manager, confirming the same thing, does see them.
+	if page := e.do(t, "POST", deposit, ada, url.Values{"paid_on": {"20/10/2026"}}).Body.String(); !strings.Contains(page, "dee@example.org") {
+		t.Error("the dive manager's confirmation page should show the address")
+	}
+	// Ada records it; the Treasurer's trip page must not show who did.
+	e.confirm(t, deposit, ada, url.Values{"paid_on": {"20/10/2026"}})
+	if body := e.do(t, "GET", trip, tess, nil).Body.String(); strings.Contains(body, "ada@example.org") || strings.Contains(body, "dee@example.org") || !strings.Contains(body, "paid 20/10/2026") {
+		t.Error("the Treasurer's trip page shows an address, or not the deposit")
+	}
+	for path, form := range map[string]url.Values{
+		trip + "/bookings/" + itoa(eli.ID) + "/status": {"to": {"approved"}},
+		trip + "/bookings/" + itoa(dee.ID) + "/status": {"to": {"cancelled"}},
+		trip + "/bookings/" + itoa(eli.ID) + "/move":   {"dir": {"up"}},
+	} {
+		if w := e.do(t, "POST", path, tess, form); w.Code != 403 {
+			t.Errorf("Treasurer POST %s: %d", path, w.Code)
+		}
+	}
+	if eli.Status != programmes.StatusWaitlist || dee.Status != programmes.StatusApproved {
+		t.Error("a refused request changed a booking")
+	}
+	// The Treasurer may resend the deposit email, with confirmation.
+	sent := len(e.fs.sent())
+	if w := e.confirm(t, trip+"/bookings/"+itoa(dee.ID)+"/email", tess, url.Values{"email": {"paid"}}); w.Code != 303 || len(e.fs.sent()) != sent+1 {
+		t.Errorf("Treasurer resending the deposit email: %d", w.Code)
+	}
+}
+
+// The dive manager of one trip has no way into another's, by any route.
+func TestAnotherTripsDiveManager(t *testing.T) {
+	e := newTripEnv(t)
+	ada, bob := e.fa.session("ada@example.org"), e.fa.session("bob@example.org")
+	// Bob (member 2) manages trip 13; Ada's trip is 11.
+	e.fp.events = append(e.fp.events, programmes.Event{ID: 13, ProgrammeID: 1, StartsOn: day(2027, 6, 1).Time, Title: "Bob's trip",
+		Spaces: nid(5), Deposit: pounds(t, "50"), OrganiserMemberID: nid(2)})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
+	e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	dee, eli := itoa(e.bookingOf(4).ID), itoa(e.bookingOf(5).ID)
+	if w := e.do(t, "GET", "/trips/13", bob, nil); w.Code != 200 {
+		t.Fatalf("Bob on his own trip: %d", w.Code)
+	}
+	audit := len(e.fp.audit)
+	for path, form := range map[string]url.Values{
+		// straight at Ada's trip: not his
+		"/trips/11":                              nil,
+		"/trips/11/bookings/" + dee + "/status":  {"to": {"cancelled"}},
+		"/trips/11/bookings/" + dee + "/deposit": {"paid_on": {"20/10/2026"}},
+		"/trips/11/bookings/" + dee + "/email":   {"email": {"approved"}},
+		"/trips/11/bookings/" + eli + "/move":    {"dir": {"up"}},
+		// Ada's bookings through his own trip: not there
+		"/trips/13/bookings/" + dee + "/status":  {"to": {"cancelled"}},
+		"/trips/13/bookings/" + dee + "/deposit": {"paid_on": {"20/10/2026"}},
+		"/trips/13/bookings/" + dee + "/email":   {"email": {"approved"}},
+		"/trips/13/bookings/" + eli + "/move":    {"dir": {"up"}},
+	} {
+		method, want := "POST", 404
+		if form == nil {
+			method = "GET"
+		}
+		if strings.HasPrefix(path, "/trips/11") {
+			want = 403
+		}
+		w := e.do(t, method, path, bob, form)
+		if w.Code != want || strings.Contains(w.Body.String(), "dee@example.org") {
+			t.Errorf("Bob %s %s: %d, want %d", method, path, w.Code, want)
+		}
+	}
+	if len(e.fp.audit) != audit || len(e.fs.sent()) != 1 {
+		t.Errorf("Bob changed or sent something: %v", e.fp.audit[audit:])
+	}
+}
+
+// What the review found: spaces through the programme form, a second
+// acceptance that says nothing about emails, a member accepted again with
+// their deposit on record, trips without a deposit, and cancelled trips.
+func TestBookingEdgeCases(t *testing.T) {
+	e := newTripEnv(t)
+	ada, dora := e.fa.session("ada@example.org"), e.fa.session("dora@example.org")
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"approved"}})
+	dee := e.bookingOf(4)
+	status, deposit := trip+"/bookings/"+itoa(dee.ID)+"/status", trip+"/bookings/"+itoa(dee.ID)+"/deposit"
+
+	// The Diving Officer's trip form cannot cut the spaces below the two accepted.
+	form := url.Values{"starts_on": {"09/10/2027"}, "title": {"Wrecks"}, "location": {"Spain"}, "deposit_code": {"27SPAIN"}, "deposit": {"200"}, "cost": {"350"},
+		"organiser": {"Ada Anchor"}, "spaces": {"1"}}
+	if w := e.do(t, "POST", "/admin/programmes/dive/2027/events/11", dora, form); w.Code != 422 || e.fp.event(11).Spaces.Int64 != 2 ||
+		!strings.Contains(w.Body.String(), "already accepted") {
+		t.Errorf("programme form cutting the spaces: %d, spaces %d", w.Code, e.fp.event(11).Spaces.Int64)
+	}
+
+	// Accepting someone already accepted (a double click) claims no email.
+	sent := len(e.fs.sent())
+	if w := e.do(t, "POST", status, ada, url.Values{"to": {"approved"}}); w.Header().Get("Location") != "/trips/11?flash=booking-unchanged" || len(e.fs.sent()) != sent {
+		t.Errorf("accepting twice: %d %q", w.Code, w.Header().Get("Location"))
+	}
+
+	// Paid, back to the wait list, accepted again: the email does not ask for the deposit twice.
+	e.confirm(t, deposit, ada, url.Values{"paid_on": {"20/10/2026"}})
+	e.do(t, "POST", status, ada, url.Values{"to": {"waitlist"}})
+	page := e.do(t, "POST", status, ada, url.Values{"to": {"approved"}}).Body.String()
+	if !strings.Contains(page, "already on record, so your place is confirmed") || strings.Contains(page, "Your place is not secured yet") ||
+		strings.Contains(page, "please pay your deposit") {
+		t.Error("re-accepting a paid member must not ask for the deposit again")
+	}
+
+	// A member archived since their booking was cancelled cannot be brought back.
+	e.do(t, "POST", status, ada, url.Values{"to": {"cancelled"}})
+	e.fm.members[4].DeletedAt = day(2026, 10, 1)
+	if w := e.do(t, "POST", status, ada, url.Values{"to": {"waitlist"}}); w.Code != 422 || dee.Status != programmes.StatusCancelled {
+		t.Errorf("bringing back an archived member: %d", w.Code)
+	}
+
+	// A trip without a deposit: nothing to record, and no "awaiting deposit".
+	e.fp.events[0].Deposit = members.Money{}
+	eli := e.bookingOf(5)
+	if w := e.confirm(t, trip+"/bookings/"+itoa(eli.ID)+"/deposit", ada, url.Values{"paid_on": {"20/10/2026"}}); w.Code != 422 || eli.Paid() {
+		t.Errorf("deposit on a trip without one: %d", w.Code)
+	}
+	if body := e.do(t, "GET", trip, ada, nil).Body.String(); strings.Contains(body, "awaiting deposit</span>") || !strings.Contains(body, "no deposit for this trip") {
+		t.Error("a trip without a deposit should not show members as awaiting one")
+	}
+	e.fp.events[0].Deposit = pounds(t, "200")
+
+	// A cancelled trip: no new deposits, no emails, nobody accepted.
+	e.fp.events[0].CancelledAt = day(2026, 10, 20)
+	sent = len(e.fs.sent())
+	for path, form := range map[string]url.Values{
+		trip + "/bookings/" + itoa(eli.ID) + "/deposit": {"paid_on": {"20/10/2026"}},
+		trip + "/bookings/" + itoa(eli.ID) + "/email":   {"email": {"approved"}},
+		trip + "/bookings": {"member": {"Fay Fin"}, "as": {"waitlist"}},
+	} {
+		if w := e.confirm(t, path, ada, form); w.Code != 422 {
+			t.Errorf("cancelled trip, POST %s: %d", path, w.Code)
+		}
+	}
+	if eli.Paid() || len(e.fs.sent()) != sent || e.bookingOf(6) != nil {
+		t.Error("something happened on a cancelled trip")
+	}
+
+	// A kind that takes no bookings has no trip pages.
+	e.fp.progs = append(e.fp.progs, programmes.Programme{ID: 2, KindSlug: "training", Year: 2027, Title: "Training programme 2027"})
+	e.fp.events = append(e.fp.events, programmes.Event{ID: 20, ProgrammeID: 2, StartsOn: day(2027, 2, 1).Time, Title: "Ocean Diver"})
+	if w := e.do(t, "GET", "/trips/20", e.fa.session("admin@example.org"), nil); w.Code != 404 {
+		t.Errorf("a course is not a trip: %d", w.Code)
 	}
 }

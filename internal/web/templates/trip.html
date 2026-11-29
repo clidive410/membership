@@ -7,7 +7,8 @@
   {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-inline">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="clear">
     <button type="submit" class="btn btn-sm btn-ghost-secondary" title="Remove this deposit record (no email)">Undo</button></form>{{end}}
-  <div class="small text-secondary">recorded by {{$b.DepositMarkedBy}}{{if $b.PaidEmailAt.Valid}} · confirmation emailed {{ukdate $b.PaidEmailAt}}{{end}}</div>
+  <div class="small text-secondary">{{if $d.Access.Run}}recorded by {{$b.DepositMarkedBy}}{{end}}{{if $b.PaidEmailAt.Valid}}{{if $d.Access.Run}} · {{end}}confirmation emailed {{ukdate $b.PaidEmailAt}}{{end}}</div>
+{{else if not $d.HasDeposit}}<span class="text-secondary">no deposit for this trip</span>
 {{else}}<span class="badge bg-yellow-lt">awaiting deposit{{if .Row.DaysUnpaid}} · {{.Row.DaysUnpaid}} days{{end}}</span>
   {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-flex gap-1 mt-1">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">

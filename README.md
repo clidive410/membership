@@ -488,7 +488,9 @@ asking for a place in the portal, which nothing does yet.
 - **Deposits.** Recorded with the date of the payment, by the dive manager,
   the Diving Officer, the Treasurer or an admin. The record stays when the
   booking is cancelled or moved to the wait list (the club keeps the
-  money), until someone removes it.
+  money), until someone removes it. A trip without a deposit amount has
+  nothing to record. A member accepted again with a deposit on record is
+  told the place is confirmed, not asked to pay twice.
 - **Emails, always confirmed first.** Accepting a member sends "you are
   accepted, please pay your deposit" (amount, the trip's deposit code as
   reference, the payment details, a warning if a membership will have
@@ -496,7 +498,11 @@ asking for a place in the portal, which nothing does yet.
   your place is confirmed". Replies go to the dive manager. Every action
   that sends an email first shows a page with the email exactly as it will
   go out and does nothing until it is confirmed there; so does "Send
-  again". The wait list, cancelling, changing a deposit date and undoing a
+  again". The confirmation is tied to that exact email: if anything in it
+  changed meanwhile (the payment details, say), the page is shown again,
+  and only the email that was shown is ever sent. The Treasurer's
+  confirmation page names the member and the dive manager without their
+  addresses. The wait list, cancelling, changing a deposit date and undoing a
   deposit send nothing. If sending fails the change stays and the page says
   so. A member with no email address is accepted without an email, and the
   page says that too.

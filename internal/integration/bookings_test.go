@@ -3,7 +3,10 @@ package integration
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,17 +106,17 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	if got := order(); got != "Bea:a Cal:a Dee:w1 Eli:w2 " {
 		t.Fatalf("list: %q", got)
 	}
-	if err := store.MoveWaitlist(ctx, dm, eli.ID, true); err != nil || order() != "Bea:a Cal:a Eli:w1 Dee:w2 " {
+	if err := store.MoveWaitlist(ctx, dm, ev.ID, eli.ID, true); err != nil || order() != "Bea:a Cal:a Eli:w1 Dee:w2 " {
 		t.Fatalf("move up: %v %q", err, order())
 	}
-	if err := store.MoveWaitlist(ctx, dm, eli.ID, true); err != nil || order() != "Bea:a Cal:a Eli:w1 Dee:w2 " {
+	if err := store.MoveWaitlist(ctx, dm, ev.ID, eli.ID, true); err != nil || order() != "Bea:a Cal:a Eli:w1 Dee:w2 " {
 		t.Errorf("moving the first one up changes nothing: %v %q", err, order())
 	}
-	if err := store.MoveWaitlist(ctx, dm, eli.ID, false); err != nil || order() != "Bea:a Cal:a Dee:w1 Eli:w2 " {
+	if err := store.MoveWaitlist(ctx, dm, ev.ID, eli.ID, false); err != nil || order() != "Bea:a Cal:a Dee:w1 Eli:w2 " {
 		t.Errorf("move down: %v %q", err, order())
 	}
 	// Approving from the wait list needs a space.
-	if _, err := store.SetBookingStatus(ctx, dm, dee.ID, programmes.StatusApproved, now); !errors.Is(err, programmes.ErrFull) {
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, dee.ID, programmes.StatusApproved, now); !errors.Is(err, programmes.ErrFull) {
 		t.Errorf("approve when full: %v", err)
 	}
 
@@ -142,16 +145,31 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	if err := store.SetSpaces(ctx, dm, ev.ID, sql.NullInt64{Int64: 3, Valid: true}); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := store.SetBookingStatus(ctx, dm, dee.ID, programmes.StatusApproved, now); err != nil || !changed || order() != "Bea:a Cal:a Dee:a Eli:w1 " {
+	if changed, err := store.SetBookingStatus(ctx, dm, ev.ID, dee.ID, programmes.StatusApproved, now); err != nil || !changed || order() != "Bea:a Cal:a Dee:a Eli:w1 " {
 		t.Fatalf("approve from the wait list: %v %v %q", changed, err, order())
 	}
 	if b, w, l := counts(); b != 3 || w != 1 || l != 0 {
 		t.Errorf("counts: %d %d %d", b, w, l)
 	}
 
+	// The programme form's save goes through the same floor.
+	if e, _ := store.Event(ctx, ev.ID); true {
+		e.Spaces = sql.NullInt64{Int64: 2, Valid: true}
+		if err := store.UpdateEvent(ctx, dm, e); !errors.Is(err, programmes.ErrBelowBooked) {
+			t.Errorf("UpdateEvent cutting the spaces below the bookings: %v", err)
+		}
+	}
+	// A booking is only reachable through its own event.
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID+999, bea.ID, programmes.StatusCancelled, now); !errors.Is(err, programmes.ErrNotFound) {
+		t.Errorf("status through another event: %v", err)
+	}
+	if err := store.MoveWaitlist(ctx, dm, ev.ID+999, eli.ID, true); !errors.Is(err, programmes.ErrNotFound) {
+		t.Errorf("move through another event: %v", err)
+	}
+
 	// Moving a paid member back to the wait list frees the space and
-	// drops the deposit record; cancelling takes them off both lists.
-	if _, err := store.SetBookingStatus(ctx, dm, bea.ID, programmes.StatusWaitlist, now); err != nil || order() != "Cal:a Dee:a Eli:w1 Bea:w2 " {
+	// keeps the deposit record; cancelling takes them off both lists.
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, bea.ID, programmes.StatusWaitlist, now); err != nil || order() != "Cal:a Dee:a Eli:w1 Bea:w2 " {
 		t.Fatalf("back to the wait list: %v %q", err, order())
 	}
 	// The deposit record stays: the club still holds the money.
@@ -178,7 +196,7 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 			t.Errorf("setting: %q", got)
 		}
 	}
-	if _, err := store.SetBookingStatus(ctx, dm, eli.ID, programmes.StatusCancelled, now); err != nil || order() != "Cal:a Dee:a Bea:w1 Eli:c " {
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, eli.ID, programmes.StatusCancelled, now); err != nil || order() != "Cal:a Dee:a Bea:w1 Eli:c " {
 		t.Fatalf("cancel renumbers the wait list: %v %q", err, order())
 	}
 	if b, err := add("Eli", programmes.StatusApproved); err != nil || b.ID != eli.ID || order() != "Cal:a Dee:a Eli:a Bea:w1 " {
@@ -187,7 +205,7 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	if err := store.SetSpaces(ctx, dm, ev.ID, sql.NullInt64{}); err != nil {
 		t.Errorf("no limit: %v", err)
 	}
-	if _, err := store.SetBookingStatus(ctx, dm, bea.ID, programmes.StatusApproved, now); err != nil {
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, bea.ID, programmes.StatusApproved, now); err != nil {
 		t.Errorf("approve without a limit: %v", err)
 	}
 
@@ -233,5 +251,106 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	f.app.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE entity = 'programme_booking' AND member_id = ?`, ids["Bea"]).Scan(&n)
 	if n < 4 {
 		t.Errorf("Bea's booking history in the audit log: %d entries", n)
+	}
+}
+
+// TestLastSpaceIsTakenOnce has many requests accept different members from
+// the wait list at the same moment with one space left: exactly one may
+// succeed. (Reading the booking before locking the event let several
+// through.)
+func TestLastSpaceIsTakenOnce(t *testing.T) {
+	f := setup(t)
+	ctx := f.ctx
+	store := programmes.NewStore(f.app)
+	dm := members.Actor{Label: "dm@example.org"}
+	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
+	p := &programmes.Programme{KindSlug: "dive", Year: 2027, Title: "Dive programme 2027"}
+	if _, err := store.CreateProgramme(ctx, dm, p, 0); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round < 5; round++ {
+		ev := &programmes.Event{ProgrammeID: p.ID, StartsOn: time.Date(2027, 5, 1+round, 0, 0, 0, 0, time.UTC), Title: "Race",
+			Location: "Round " + strings.Repeat("I", round+1), Spaces: sql.NullInt64{Int64: 1, Valid: true}}
+		if err := store.CreateEvent(ctx, dm, ev, false); err != nil {
+			t.Fatal(err)
+		}
+		const n = 8
+		var ids, direct []int64
+		for i := 0; i < n; i++ {
+			res, err := f.app.ExecContext(ctx, `INSERT INTO members (first_name, last_name, email1) VALUES (?, 'Racer', ?)`,
+				fmt.Sprintf("R%d-%d", round, i), fmt.Sprintf("r%d-%d@example.org", round, i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, _ := res.LastInsertId()
+			if i%2 == 0 { // half wait on the list and are accepted from it, half are added straight as accepted
+				b, err := store.AddBooking(ctx, dm, ev.ID, id, programmes.StatusWaitlist, "", now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ids = append(ids, b.ID)
+			} else {
+				direct = append(direct, id)
+			}
+		}
+		var wg sync.WaitGroup
+		var won, full, other atomic.Int32
+		count := func(err error) {
+			switch {
+			case err == nil:
+				won.Add(1)
+			case errors.Is(err, programmes.ErrFull):
+				full.Add(1)
+			default:
+				other.Add(1)
+				t.Logf("unexpected: %v", err)
+			}
+		}
+		start := make(chan struct{})
+		for _, id := range ids {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, err := store.SetBookingStatus(ctx, dm, ev.ID, id, programmes.StatusApproved, now)
+				count(err)
+			}()
+		}
+		for _, id := range direct {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, err := store.AddBooking(ctx, dm, ev.ID, id, programmes.StatusApproved, "", now)
+				count(err)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		e, err := store.Event(ctx, ev.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if won.Load() != 1 || full.Load() != n-1 || other.Load() != 0 || e.Booked != 1 {
+			t.Fatalf("round %d: %d accepted, %d refused as full, %d other errors; the event has %d accepted on 1 space",
+				round, won.Load(), full.Load(), other.Load(), e.Booked)
+		}
+		// The wait list is still numbered 1..k without gaps or repeats.
+		list, _ := store.Bookings(ctx, ev.ID)
+		next := int64(1)
+		for _, b := range list {
+			if b.Status == programmes.StatusWaitlist {
+				if b.WaitlistPosition.Int64 != next {
+					t.Fatalf("round %d: wait list position %d, want %d", round, b.WaitlistPosition.Int64, next)
+				}
+				next++
+			}
+		}
+	}
+	// A member with bookings cannot be deleted from under them.
+	var member int64
+	f.app.QueryRowContext(ctx, `SELECT member_id FROM programme_bookings LIMIT 1`).Scan(&member)
+	if _, err := f.app.ExecContext(ctx, `DELETE FROM members WHERE id = ?`, member); err == nil {
+		t.Error("deleting a member with bookings must be refused")
 	}
 }

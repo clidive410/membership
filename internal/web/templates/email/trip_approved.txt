@@ -4,7 +4,9 @@ Hello {{.FirstName}},
 
   {{.Trip}}
   {{.Dates}}
-{{if .Deposit}}
+{{if .AlreadyPaid}}
+Your deposit{{if .Deposit}} of {{.Deposit}}{{end}} is already on record, so your place is confirmed.
+{{else if .Deposit}}
 Your place is not secured yet. It is secured when your deposit has been
 received: places are not held while a deposit is outstanding.
 

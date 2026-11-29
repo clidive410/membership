@@ -31,7 +31,10 @@ type tripEmailData struct {
 	Deposit        string // "£100", "" when the trip has none
 	Code           string // deposit code
 	Cost, CostNote string
-	Balance        string   // cost minus deposit, "" when unknown or nothing
+	Balance        string // cost minus deposit, "" when unknown or nothing
+	// AlreadyPaid: the deposit is on record already (a member accepted
+	// again after a spell on the wait list), so nothing is asked for.
+	AlreadyPaid    bool
 	PaymentDetails string   // the club's bank details, "" when not set
 	Issues         []string // membership problems (Booking.MembershipIssues)
 	PolicyURL      string
@@ -71,6 +74,7 @@ func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, paymen
 		FirstName: first, Trip: tripName(e), Dates: tripDates(e), Manager: "The dive manager",
 		Deposit: poundsText(e.Deposit), Code: e.DepositCode, Cost: poundsText(e.Cost), CostNote: e.CostNote,
 		PaymentDetails: strings.TrimSpace(paymentDetails), Issues: b.MembershipIssues(e.LastDay()), PolicyURL: BookingPolicyURL,
+		AlreadyPaid: b.Paid(),
 	}
 	if e.Deposit.Valid && e.Deposit.Pence == 0 {
 		d.Deposit = "" // a deposit of nothing is no deposit
@@ -82,7 +86,7 @@ func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, paymen
 		d.Balance = poundsText(members.Money{Pence: e.Cost.Pence - e.Deposit.Pence, Valid: true})
 	}
 	tmpl, subject := tripApprovedEmail, "Clidive trip: you are accepted on "+tripName(e)
-	if d.Deposit != "" && which == programmes.EmailApproved {
+	if d.Deposit != "" && !d.AlreadyPaid && which == programmes.EmailApproved {
 		subject += ", please pay your deposit"
 	}
 	if which == programmes.EmailPaid {
