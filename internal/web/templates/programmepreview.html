@@ -1,0 +1,40 @@
+{{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/admin/programmes"}}">Programmes</a> › <a href="{{.Data.Path}}">{{.Data.P.Title}}</a></div>{{end}}
+{{define "heading"}}Preview: {{.Data.P.Title}}{{end}}
+{{define "subtitle"}}<div class="page-subtitle">{{template "progstate" .Data.State}}</div>{{end}}
+{{define "actions"}}<a class="btn btn-outline-secondary" href="{{.Data.Path}}">{{icon "arrow-left"}} Back to the programme</a>{{end}}
+
+{{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}
+<div class="card">
+  <div class="card-header">
+    <nav aria-label="View">
+      <ul class="nav nav-tabs card-header-tabs">
+        <li class="nav-item"><a class="nav-link{{if $d.Members}} active{{end}}" href="{{$d.Path}}/preview"{{if $d.Members}} aria-current="page"{{end}}>What members see</a></li>
+        <li class="nav-item"><a class="nav-link{{if not $d.Members}} active{{end}}" href="{{$d.Path}}/preview?view=public"{{if not $d.Members}} aria-current="page"{{end}}>What the public sees</a></li>
+      </ul>
+    </nav>
+  </div>
+  {{with $d.P.Intro}}<div class="card-body border-bottom text-prewrap">{{.}}</div>{{end}}
+  {{if $d.Events}}<div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Location</th><th scope="col">{{if $k.UsesGrade}}Dive type{{else}}{{$k.EventLabel}}{{end}}</th>
+      {{if $k.UsesGrade}}<th scope="col">Grade</th>{{end}}
+      {{if $d.Members}}{{if $k.UsesBookings}}<th scope="col" class="text-end">Spaces left</th>{{end}}<th scope="col" class="text-end">Cost{{if $k.UsesDeposit}} (deposit){{end}}</th>
+      {{if $k.UsesDeposit}}<th scope="col">Deposit code</th>{{end}}{{end}}<th scope="col">{{$k.OrganiserLabel}}</th></tr></thead>
+    <tbody>{{range $d.Events}}{{$av := .Availability}}<tr{{if .Cancelled}} class="text-secondary"{{end}}>
+      <td class="text-nowrap num">{{dayDate .StartsOn}}</td>
+      <td class="text-nowrap num">{{if .EndsOn.Valid}}{{dayDate .EndsOn.Time}}{{end}}</td>
+      <td>{{.Location}}</td>
+      <td>{{.Title}}{{if .Cancelled}} <span class="badge bg-red-lt">cancelled</span>{{end}}
+        {{- with .StatusNote}}<div><strong>{{.}}</strong></div>{{end}}
+        {{- with .Details}}<div class="small text-secondary text-prewrap">{{.}}</div>{{end}}</td>
+      {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}
+      {{if $d.Members}}{{if $k.UsesBookings}}<td class="num text-end text-nowrap">{{if .Spaces.Valid}}{{$av.Left.Int64}} of {{.Spaces.Int64}}{{end}}</td>{{end}}
+      <td class="num text-end text-nowrap">{{pounds .Cost}}{{if and $k.UsesDeposit .Deposit.Valid}} ({{pounds .Deposit}}){{end}}{{with .CostNote}}<div class="small text-secondary">{{.}}</div>{{end}}</td>
+      {{if $k.UsesDeposit}}<td>{{with .DepositCode}}<code>{{.}}</code>{{end}}</td>{{end}}{{end}}
+      <td>{{.OrganiserName}}{{if and $d.Members .OrganiserEmail}}<div class="small"><a href="mailto:{{.OrganiserEmail}}">{{.OrganiserEmail}}</a></div>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="card-body text-secondary">Nothing on this programme yet.</div>{{end}}
+  {{if and $d.Members $d.P.MembersNotes}}<div class="card-body border-top text-prewrap">{{$d.P.MembersNotes}}</div>{{end}}
+  <div class="card-footer small text-secondary">{{if $d.Members}}Signed-in members with a current membership see this.{{else}}Visitors and members who are not signed in see this: no spaces, costs, deposit codes or email addresses.{{end}} The website lays it out in its own style.</div>
+</div>
+{{end}}

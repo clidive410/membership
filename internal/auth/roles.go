@@ -27,10 +27,14 @@ const (
 	// documents); relying parties such as WordPress map it to their editor
 	// role.
 	RoleEditor Role = "editor"
+	// RoleDivingOfficer creates, edits and releases the dive programme and
+	// assigns the dive manager of each trip. A dive manager is not a role:
+	// it is the member assigned to a trip.
+	RoleDivingOfficer Role = "diving_officer"
 )
 
 // AllRoles lists the known roles.
-var AllRoles = []Role{RoleAdmin, RoleMembershipManager, RoleEditor, RoleMember}
+var AllRoles = []Role{RoleAdmin, RoleMembershipManager, RoleDivingOfficer, RoleEditor, RoleMember}
 
 // ValidRole reports whether r is a known role.
 func ValidRole(r Role) bool { return slices.Contains(AllRoles, r) }
@@ -54,12 +58,25 @@ const (
 	PermEditOwnPersonal Permission = "self.edit.personal" // future member self-service
 	PermViewDocuments   Permission = "documents.view"     // members-level documents (signed in)
 	PermManageDocuments Permission = "documents.manage"   // document library administration
+	// PermViewProgrammes opens the programme administration pages; what
+	// can be changed there is decided per kind (CanManageProgramme).
+	PermViewProgrammes Permission = "programmes.view"
+	// PermManageProgrammes manages the programmes of every kind.
+	PermManageProgrammes Permission = "programmes.manage"
 )
+
+// PermManageProgrammeKind is the permission to manage the programmes of
+// one kind (programme_kinds.slug), e.g. "programmes.manage.dive". A new
+// kind's officer role gets its permission in rolePermissions.
+func PermManageProgrammeKind(kind string) Permission {
+	return PermManageProgrammes + Permission("."+kind)
+}
 
 var rolePermissions = map[Role][]Permission{
 	RoleAdmin: {PermViewMembers, PermCreateMembers, PermArchiveMembers, PermEditPersonal, PermEditClub,
 		PermEditMembership, PermRecordPayments, PermExport, PermEmailLists, PermViewAudit, PermManageUsers, PermEditOwnPersonal,
-		PermViewDocuments, PermManageDocuments},
+		PermViewDocuments, PermManageDocuments, PermViewProgrammes, PermManageProgrammes},
+	RoleDivingOfficer: {PermViewDocuments, PermViewProgrammes, PermManageProgrammeKind("dive")},
 	RoleMembershipManager: {PermViewMembers, PermCreateMembers, PermEditClub, PermEditMembership, PermRecordPayments, PermViewAudit,
 		PermViewDocuments, PermManageDocuments},
 	RoleMember: {PermEditOwnPersonal, PermViewDocuments},
@@ -89,6 +106,25 @@ func (p *Principal) Can(perm Permission) bool {
 		}
 	}
 	return false
+}
+
+// CanManageProgramme reports whether the principal may create, edit and
+// release programmes of this kind.
+func (p *Principal) CanManageProgramme(kind string) bool {
+	return p.Can(PermManageProgrammes) || p.Can(PermManageProgrammeKind(kind))
+}
+
+// CanRunEvent reports whether the principal may do what an event's
+// organiser (the dive manager of a trip) does: manage its bookings, wait
+// list, spaces and deposits and see its checks and emergency contacts.
+// That is the member assigned as organiser (organiserMemberID, 0 when
+// nobody is) and everyone who manages programmes of the kind, so the
+// Diving Officer and admins can always step in on any trip.
+func (p *Principal) CanRunEvent(kind string, organiserMemberID int64) bool {
+	if p == nil {
+		return false
+	}
+	return p.CanManageProgramme(kind) || (p.MemberID != 0 && p.MemberID == organiserMemberID)
 }
 
 // IsCommittee reports whether the principal has a committee role.

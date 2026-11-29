@@ -1,0 +1,35 @@
+{{define "subtitle"}}<div class="page-subtitle">The dive programme and other programmes, one per year. A programme stays hidden from the website until it is released.</div>{{end}}
+{{define "content"}}{{$d := .Data}}
+{{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
+<section class="card mb-3" aria-labelledby="progs-h">
+  <div class="card-header"><h2 class="card-title" id="progs-h">Programmes</h2></div>
+  {{if $d.Rows}}<div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Programme</th><th scope="col" class="text-end">Entries</th><th scope="col">Release</th></tr></thead>
+    <tbody>{{range $d.Rows}}<tr>
+      <td>{{if .CanEdit}}<a href="{{url "/admin/programmes/"}}{{.P.KindSlug}}/{{.P.Year}}">{{.P.Title}}</a>{{else}}{{.P.Title}}{{end}}</td>
+      <td class="num text-end">{{.P.Events}}</td>
+      <td>{{template "progstate" .State}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="card-body text-secondary">No programme yet. Create the first one below.</div>{{end}}
+</section>
+{{if $d.Kinds}}
+<section class="card" aria-labelledby="new-h">
+  <div class="card-header"><h2 class="card-title" id="new-h">New programme</h2></div>
+  <form class="card-body" method="post" action="{{url "/admin/programmes"}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="row">
+      <div class="col-md-4 mb-3"><label class="form-label required" for="np-kind">Kind</label>
+        <select class="form-select" id="np-kind" name="kind">{{$k := $d.Form.Get "kind"}}{{range $d.Kinds}}<option value="{{.Slug}}"{{if eq .Slug $k}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+      <div class="col-md-2 mb-3"><label class="form-label required" for="np-year">Year</label>
+        <input class="form-control" id="np-year" name="year" inputmode="numeric" required maxlength="4" value="{{or ($d.Form.Get "year") $d.NextYear}}"></div>
+      <div class="col-md-6 mb-3 d-flex align-items-end">
+        <label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="copy" value="1"{{if $d.Form.Get "copy"}} checked{{end}}>
+          <span class="form-check-label">Start from the previous year's entries</span>
+          <span class="form-check-description">Copies them with the dates moved to the same weekdays, for you to adjust. Cancelled entries are left out.</span></label></div>
+    </div>
+    <button type="submit" class="btn btn-primary">{{icon "plus"}} Create programme</button>
+  </form>
+</section>
+{{end}}
+{{end}}

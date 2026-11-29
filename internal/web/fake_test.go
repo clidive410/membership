@@ -623,6 +623,11 @@ func (f *fakeAuth) SetAccess(_ context.Context, a members.Actor, req auth.Access
 		if (req.Editor == nil && u.p.HasRole(auth.RoleEditor)) || (req.Editor != nil && *req.Editor) {
 			roles = append(roles, auth.RoleEditor)
 		}
+		for _, r := range auth.ExtraRoles {
+			if on, set := req.Extra[r]; (set && on) || (!set && u.p.HasRole(r)) {
+				roles = append(roles, r)
+			}
+		}
 		if req.Access != auth.AccessMember {
 			roles = append(roles, auth.Role(req.Access))
 		}

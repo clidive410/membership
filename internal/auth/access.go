@@ -85,7 +85,7 @@ func AccessOf(roles []Role, disabled bool) Access {
 		return AccessAdmin
 	case has(RoleMembershipManager):
 		return AccessMembershipManager
-	case has(RoleMember), has(RoleEditor):
+	case has(RoleMember), has(RoleEditor), has(RoleDivingOfficer):
 		return AccessMember
 	}
 	return AccessNone
@@ -107,6 +107,14 @@ func (u *User) Editor() bool {
 	}
 	return false
 }
+
+// ExtraRoles are the roles an admin grants with a checkbox next to the
+// access level (AccessRequest.Extra). They are orthogonal to the level.
+// The website editor role is the older AccessRequest.Editor.
+var ExtraRoles = []Role{RoleDivingOfficer}
+
+// HasRole reports whether the login is enabled and has role r.
+func (u *User) HasRole(r Role) bool { return !u.Disabled && slices.Contains(u.Roles, r) }
 
 // RequestPasswordReset issues a password-reset token (purpose
 // password_reset) for the enabled user with this email, if that user has a
@@ -439,6 +447,10 @@ type AccessRequest struct {
 	// editor role alongside the level; nil leaves it as it is. Access none
 	// always revokes it.
 	Editor *bool
+	// Extra grants (true) or revokes (false) roles of ExtraRoles alongside
+	// the level; roles not in the map are left as they are. Access none
+	// always revokes them.
+	Extra map[Role]bool
 }
 
 // AccessResult is the outcome of SetAccess.
@@ -473,6 +485,11 @@ func (s *Store) SetAccess(ctx context.Context, actor members.Actor, req AccessRe
 	}
 	if !ValidAccess(req.Access) {
 		return nil, fmt.Errorf("unknown access level %q", req.Access)
+	}
+	for r := range req.Extra {
+		if !slices.Contains(ExtraRoles, r) {
+			return nil, fmt.Errorf("role %q cannot be granted with an access level", r)
+		}
 	}
 	res := &AccessResult{To: req.Access}
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
@@ -541,6 +558,15 @@ func (s *Store) SetAccess(ctx context.Context, actor members.Actor, req AccessRe
 					return err
 				}
 			}
+			for _, r := range ExtraRoles {
+				if on, set := req.Extra[r]; !set {
+					continue
+				} else if on {
+					grant = append(grant, r)
+				} else if err := exec("DELETE FROM user_roles WHERE user_id = ? AND role = ?", u.id, string(r)); err != nil {
+					return err
+				}
+			}
 			for _, r := range grant {
 				if err := exec("INSERT IGNORE INTO user_roles (user_id, role) VALUES (?, ?)", u.id, string(r)); err != nil {
 					return err
@@ -559,6 +585,15 @@ func (s *Store) SetAccess(ctx context.Context, actor members.Actor, req AccessRe
 		changes := map[string][2]string{"access": {string(res.From), string(res.To)}}
 		if wasEditor != isEditor {
 			changes["editor"] = [2]string{strconv.FormatBool(wasEditor), strconv.FormatBool(isEditor)}
+		}
+		after, err := rolesIn(ctx, tx, u.id)
+		if err != nil {
+			return err
+		}
+		for _, r := range ExtraRoles {
+			if was, is := hasRole(roles, r), hasRole(after, r); was != is {
+				changes[string(r)] = [2]string{strconv.FormatBool(was), strconv.FormatBool(is)}
+			}
 		}
 		return members.WriteAudit(ctx, tx, actor, ActionAccess, memberID.Int64, "user", u.id, changes)
 	})

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/clidive410/membership/internal/auth"
 	"github.com/clidive410/membership/internal/documents"
@@ -37,7 +38,8 @@ func formatBytes(n int64) string {
 
 type pageTemplate struct{ t *template.Template }
 
-var pageNames = []string{"login", "linksent", "forgot", "reset", "users", "me", "members", "member", "payments", "emails", "error", "consent", "endsession", "documents", "docadmin", "doccategory", "document"}
+var pageNames = []string{"login", "linksent", "forgot", "reset", "users", "me", "members", "member", "payments", "emails", "error", "consent", "endsession", "documents", "docadmin", "doccategory", "document",
+	"programmes", "programme", "programmeevent", "programmepreview"}
 
 // typeColors maps the legacy membership type ids to badge colours; unknown
 // types fall back to the default badge.
@@ -180,12 +182,31 @@ func mustParseTemplates(base string) map[string]*pageTemplate {
 				return roleName(auth.RoleAdmin)
 			case p.HasRole(auth.RoleMembershipManager):
 				return roleName(auth.RoleMembershipManager)
+			case p.HasRole(auth.RoleDivingOfficer):
+				return roleName(auth.RoleDivingOfficer)
 			case p.HasRole(auth.RoleEditor) && !p.HasRole(auth.RoleMember):
 				return roleName(auth.RoleEditor)
 			}
 			return roleName(auth.RoleMember)
 		},
-		"roleName":  roleName,
+		"roleName": roleName,
+		"lower":    strings.ToLower,
+		// ifElse picks one of two values.
+		"ifElse": func(cond bool, yes, no any) any {
+			if cond {
+				return yes
+			}
+			return no
+		},
+		// dayDate formats a day as "Sat 10 Oct 2027".
+		"dayDate": func(t time.Time) string { return t.Format("Mon 2 Jan 2006") },
+		// pounds formats an amount as "£350" or "£45.50"; "" when not set.
+		"pounds": func(m members.Money) string {
+			if !m.Valid {
+				return ""
+			}
+			return "£" + strings.TrimSuffix(m.String(), ".00")
+		},
 		"bytes":     formatBytes,
 		"docAccess": func(a documents.Access) string { return docAccessLabels[a] },
 		"initials": func(email string) string {
@@ -219,32 +240,43 @@ type page struct {
 
 // Shell reports whether to show the admin layout (sidebar, top bar). Other
 // signed-in users (members) get a slim top bar; visitors a centred page.
-func (p page) Shell() bool { return p.P.Can(auth.PermViewMembers) }
+func (p page) Shell() bool {
+	return p.P.Can(auth.PermViewMembers) || p.P.Can(auth.PermViewProgrammes)
+}
 
 // flashes are fixed messages selected by a ?flash= key, so no user input is
 // ever reflected.
 var flashes = map[string]string{
-	"created":         "Member created.",
-	"saved":           "Member saved.",
-	"unchanged":       "No changes to save.",
-	"archived":        "Member archived. They no longer receive mailing-list emails; you can restore them below.",
-	"restored":        "Member restored.",
-	"payment":         "Payment recorded.",
-	"payment-deleted": "Payment deleted.",
-	"loggedout":       "You have been signed out.",
-	"password-set":    "Your password has been set.",
-	"access-saved":    "Portal access updated.",
-	"access-revoked":  "Portal access removed: the login is disabled and signed out everywhere.",
-	"invite-sent":     "Invitation emailed: it carries a link to set a password, valid for 7 days.",
-	"cat-created":     "Folder created.",
-	"cat-saved":       "Folder saved.",
-	"cat-archived":    "Folder archived: it and everything in it are hidden from the library.",
-	"cat-restored":    "Folder restored.",
-	"doc-uploaded":    "Document uploaded.",
-	"doc-saved":       "Document saved.",
-	"doc-replaced":    "File replaced.",
-	"doc-archived":    "Document archived: it is hidden from the library; the file is kept.",
-	"doc-restored":    "Document restored.",
+	"created":          "Member created.",
+	"saved":            "Member saved.",
+	"unchanged":        "No changes to save.",
+	"archived":         "Member archived. They no longer receive mailing-list emails; you can restore them below.",
+	"restored":         "Member restored.",
+	"payment":          "Payment recorded.",
+	"payment-deleted":  "Payment deleted.",
+	"loggedout":        "You have been signed out.",
+	"password-set":     "Your password has been set.",
+	"access-saved":     "Portal access updated.",
+	"access-revoked":   "Portal access removed: the login is disabled and signed out everywhere.",
+	"invite-sent":      "Invitation emailed: it carries a link to set a password, valid for 7 days.",
+	"prog-created":     "Programme created. It stays hidden until you release it.",
+	"prog-copied":      "Programme created with the previous year's events, moved to the same weekdays. Check the dates, organisers and deposit codes. It stays hidden until you release it.",
+	"prog-saved":       "Programme saved.",
+	"prog-published":   "The programme is released: the website now shows it.",
+	"prog-unpublished": "The programme is withdrawn from the website and its timed release is cleared.",
+	"event-created":    "Added to the programme.",
+	"event-saved":      "Saved.",
+	"event-cancelled":  "Marked as cancelled. It stays on the programme, shown as cancelled.",
+	"event-restored":   "Restored.",
+	"cat-created":      "Folder created.",
+	"cat-saved":        "Folder saved.",
+	"cat-archived":     "Folder archived: it and everything in it are hidden from the library.",
+	"cat-restored":     "Folder restored.",
+	"doc-uploaded":     "Document uploaded.",
+	"doc-saved":        "Document saved.",
+	"doc-replaced":     "File replaced.",
+	"doc-archived":     "Document archived: it is hidden from the library; the file is kept.",
+	"doc-restored":     "Document restored.",
 }
 
 // flashErrors are fixed error messages selected by ?flash=.
@@ -259,7 +291,8 @@ var flashErrors = map[string]string{
 
 // navFor maps a page template to its sidebar entry.
 var navFor = map[string]string{"users": "users", "members": "members", "member": "members", "payments": "payments", "emails": "emails", "me": "me",
-	"documents": "documents", "docadmin": "documents", "doccategory": "documents", "document": "documents"}
+	"documents": "documents", "docadmin": "documents", "doccategory": "documents", "document": "documents",
+	"programmes": "programmes", "programme": "programmes", "programmeevent": "programmes", "programmepreview": "programmes"}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
 	pg := page{

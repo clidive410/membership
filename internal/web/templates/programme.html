@@ -1,0 +1,78 @@
+{{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/admin/programmes"}}">Programmes</a></div>{{end}}
+{{define "subtitle"}}<div class="page-subtitle">{{template "progstate" .Data.State}}</div>{{end}}
+{{define "actions"}}<a class="btn btn-outline-secondary" href="{{.Data.Path}}/preview">{{icon "search"}} Preview</a>
+<a class="btn btn-primary" href="{{.Data.Path}}/events/new">{{icon "plus"}} Add {{lower .Data.Kind.EventLabel}}</a>{{end}}
+
+{{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}{{$e := $d.Errors}}
+{{if $e}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>Please correct the highlighted fields.</div></div>{{end}}
+<section class="card mb-3" aria-labelledby="ev-h">
+  <div class="card-header"><h2 class="card-title" id="ev-h">{{$k.EventLabel}}s</h2><span class="card-actions text-secondary small">{{$d.Active}} on the programme</span></div>
+  {{if $d.Events}}<div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Dates</th><th scope="col">{{$k.EventLabel}}</th>{{if $k.UsesGrade}}<th scope="col">Grade</th>{{end}}
+      {{if $k.UsesBookings}}<th scope="col" class="text-end">Spaces</th>{{end}}<th scope="col" class="text-end">Cost{{if $k.UsesDeposit}} (deposit){{end}}</th>
+      {{if $k.UsesDeposit}}<th scope="col">Deposit code</th>{{end}}<th scope="col">{{$k.OrganiserLabel}}</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{{range $d.Events}}<tr id="event-{{.ID}}"{{if .Cancelled}} class="text-secondary"{{end}}>
+      <td class="text-nowrap num">{{dayDate .StartsOn}}{{if .EndsOn.Valid}}<br>to {{dayDate .EndsOn.Time}}{{end}}</td>
+      <td><a href="{{$d.Path}}/events/{{.ID}}">{{.Title}}</a>{{if .Cancelled}} <span class="badge bg-red-lt">cancelled</span>{{end}}
+        {{- with .Location}}<div class="small text-secondary">{{.}}</div>{{end}}
+        {{- with .StatusNote}}<div class="small"><strong>{{.}}</strong></div>{{end}}</td>
+      {{if $k.UsesGrade}}<td>{{.Grade}}</td>{{end}}
+      {{if $k.UsesBookings}}<td class="num text-end">{{if .Spaces.Valid}}{{.Spaces.Int64}}{{end}}</td>{{end}}
+      <td class="num text-end text-nowrap">{{pounds .Cost}}{{if and $k.UsesDeposit .Deposit.Valid}} ({{pounds .Deposit}}){{end}}{{with .CostNote}}<div class="small text-secondary">{{.}}</div>{{end}}</td>
+      {{if $k.UsesDeposit}}<td>{{with .DepositCode}}<code>{{.}}</code>{{end}}</td>{{end}}
+      <td>{{if .OrganiserMemberID.Valid}}{{.OrganiserName}}{{else}}<span class="badge bg-yellow-lt">not assigned</span>{{end}}</td>
+      <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{$d.Path}}/events/{{.ID}}">Edit</a></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="card-body text-secondary">Nothing on this programme yet. <a href="{{$d.Path}}/events/new">Add the first {{lower $k.EventLabel}}</a>.</div>{{end}}
+</section>
+
+<div class="row row-cards">
+  <div class="col-lg-7">
+    <section class="card h-100" aria-labelledby="set-h">
+      <div class="card-header"><h2 class="card-title" id="set-h">Texts and timed release</h2></div>
+      <form class="card-body" method="post" action="{{$d.Path}}" novalidate>
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <div class="row">
+          {{template "input" (dict "ID" "title" "Label" "Title" "Value" $d.P.Title "Err" $e.title "Max" 120 "Req" true "Col" "col-12")}}
+        </div>
+        <div class="mb-3"><label class="form-label" for="intro">Introduction</label>
+          <textarea class="form-control{{if $e.intro}} is-invalid{{end}}" id="intro" name="intro" rows="4" aria-describedby="intro-hint">{{$d.P.Intro}}</textarea>
+          {{with $e.intro}}<div class="invalid-feedback">{{.}}</div>{{end}}
+          <small class="form-hint" id="intro-hint">Shown above the list to everyone, members or not. Plain text.</small></div>
+        <div class="mb-3"><label class="form-label" for="members_notes">Notes for members</label>
+          <textarea class="form-control{{if $e.members_notes}} is-invalid{{end}}" id="members_notes" name="members_notes" rows="6" aria-describedby="mn-hint">{{$d.P.MembersNotes}}</textarea>
+          {{with $e.members_notes}}<div class="invalid-feedback">{{.}}</div>{{end}}
+          <small class="form-hint" id="mn-hint">Shown only to signed-in members, e.g. how to book and pay. Plain text.</small></div>
+        <div class="row">
+          {{template "input" (dict "ID" "publish_at" "Label" "Release automatically at" "Value" $d.PublishAt "Err" $e.publish_at "Ph" "dd/mm/yyyy hh:mm" "Max" 16 "Auto" "off" "Col" "col-md-7" "Hint" (printf "UK time (%s), 24-hour clock, e.g. 05/12/2026 20:30. Leave empty for no timed release." $d.Zone))}}
+        </div>
+        <button type="submit" class="btn btn-primary">{{icon "device-floppy"}} Save</button>
+      </form>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="card h-100" aria-labelledby="rel-h">
+      <div class="card-header"><h2 class="card-title" id="rel-h">Release</h2></div>
+      <div class="card-body">
+        {{if $d.State.Released}}
+        <p><span class="badge bg-green-lt">Released</span> since {{$d.State.At}}. The website shows this programme.</p>
+        <form method="post" action="{{$d.Path}}/release">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="unpublish">
+          <button type="submit" class="btn btn-outline-danger">{{icon "x"}} Unpublish</button>
+          <small class="form-hint mt-2">Hides the programme from the website again, from members too, and clears the timed release.</small>
+        </form>
+        {{else}}
+        {{if $d.State.Scheduled}}<p><span class="badge bg-azure-lt">Scheduled</span> It will be released on <strong>{{$d.State.At}}</strong> ({{$d.Zone}}), without anyone doing anything.</p>
+        {{else}}<p><span class="badge bg-secondary-lt">Not released</span> Nobody outside these pages can see this programme, members included. Set a release time on the left, or release it now.</p>{{end}}
+        <form method="post" action="{{$d.Path}}/release">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="publish">
+          <button type="submit" class="btn btn-primary">{{icon "check"}} Publish now</button>
+          <small class="form-hint mt-2">The website shows it within about a minute.</small>
+        </form>
+        {{end}}
+      </div>
+    </section>
+  </div>
+</div>
+{{end}}
