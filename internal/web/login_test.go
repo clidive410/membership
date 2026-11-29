@@ -312,6 +312,17 @@ func TestLoginNext(t *testing.T) {
 		t.Errorf("password login without LOGIN_RETURN_URL: %q", got)
 	}
 	e = newEnv(t, "", func(o *Options) { o.LoginReturnURL = ret })
+	// Browsers apply form-action to the redirect after the form is posted,
+	// so the sign-in page must allow the website; other pages must not.
+	if csp := e.do(t, "GET", "/login", "", nil).Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' https://www.clidive.org;") {
+		t.Errorf("login page CSP must allow the redirect to LOGIN_RETURN_URL: %q", csp)
+	}
+	if csp := e.do(t, "POST", "/login", "", url.Values{"email": {"admin@example.org"}, "password": {"wrong"}}).Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' https://www.clidive.org;") {
+		t.Errorf("failed sign-in page CSP must allow the redirect to LOGIN_RETURN_URL: %q", csp)
+	}
+	if csp := e.do(t, "GET", "/password/forgot", "", nil).Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self';") {
+		t.Errorf("other pages keep form-action 'self': %q", csp)
+	}
 	for next, want := range map[string]string{
 		"":                      "https://www.clidive.org/",
 		"https://evil.example/": "https://www.clidive.org/",
