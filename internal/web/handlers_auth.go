@@ -116,14 +116,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	dest := s.url("/admin/members")
-	switch {
-	case !p.Can(auth.PermViewMembers) && p.MemberID != 0:
-		dest = s.url("/me")
-	case !p.Can(auth.PermViewMembers):
-		dest = s.url("/login") // signed in, but nothing to show
+	http.Redirect(w, r, s.afterSignIn(p, next), http.StatusSeeOther)
+}
+
+// afterSignIn returns where a fresh sign-in goes, the same for a password
+// and an emailed link: next when it is safe, else LOGIN_RETURN_URL (the
+// website, which then signs the user in there too), else the user's start
+// page in the portal.
+func (s *Server) afterSignIn(p *auth.Principal, next string) string {
+	if dest := s.safeNext(next); dest != "" {
+		return dest
 	}
-	http.Redirect(w, r, cmp.Or(s.safeNext(next), dest), http.StatusSeeOther)
+	if s.opt.LoginReturnURL != nil {
+		return s.opt.LoginReturnURL.String()
+	}
+	switch {
+	case p.Can(auth.PermViewMembers):
+		return s.url("/admin/members")
+	case p.MemberID != 0:
+		return s.url("/me")
+	}
+	return s.url("/login") // signed in, but nothing to show
 }
 
 // handleLoginLink asks for a sign-in link. The answer is the same whether
@@ -233,11 +246,7 @@ func (s *Server) handleLoginVerify(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	dest := s.url("/me")
-	if s.opt.LoginReturnURL != nil {
-		dest = s.opt.LoginReturnURL.String()
-	}
-	http.Redirect(w, r, cmp.Or(s.safeNext(q.Get("next")), dest), http.StatusSeeOther)
+	http.Redirect(w, r, s.afterSignIn(p, q.Get("next")), http.StatusSeeOther)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
