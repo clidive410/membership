@@ -180,7 +180,7 @@ func TestLoginLinkFlow(t *testing.T) {
 	}
 
 	// Members are refused the admin UI, with the styled page.
-	for _, path := range []string{"/admin/members", "/admin/members/2", "/admin/payments", "/admin/export.csv", "/admin/emails"} {
+	for _, path := range []string{"/admin/members", "/admin/members/2", "/admin/payments", "/admin/emails"} {
 		w := e.do(t, "GET", path, c.Value, nil)
 		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Back to my membership") {
 			t.Errorf("GET %s as member: %d", path, w.Code)

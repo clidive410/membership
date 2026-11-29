@@ -238,7 +238,6 @@ func (s *Server) Handler() http.Handler {
 	route("POST", "/members/{id}/payments/{pid}/delete", auth.PermRecordPayments, s.handlePaymentDelete)
 	route("GET", "/payments", auth.PermRecordPayments, s.handleBulkPaymentForm)
 	route("POST", "/payments", auth.PermRecordPayments, s.handleBulkPayment)
-	route("GET", "/export.csv", auth.PermExport, s.handleExportCSV)
 	route("GET", "/emails", auth.PermEmailLists, s.handleEmailLists)
 	route("GET", "/emails.txt", auth.PermEmailLists, s.handleEmailListText)
 	route("POST", "/members/{id}/access", auth.PermManageUsers, s.handleMemberAccess)

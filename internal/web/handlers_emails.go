@@ -1,39 +1,11 @@
 package web
 
 import (
-	"bytes"
 	"net/http"
 	"strings"
 
-	"github.com/clidive410/membership/internal/export"
 	"github.com/clidive410/membership/internal/members"
 )
-
-// handleExportCSV replicates fulllistexport.php: ?status=all exports every
-// member including archived ones; the default is the current list (not
-// archived, without Social and Honorary; Lapsed included as in the legacy
-// app). The other statuses (e.g. ?status=expired, ?status=notarchived) work
-// too. Sorted by last name.
-func (s *Server) handleExportCSV(w http.ResponseWriter, r *http.Request) {
-	status := members.ParseStatus(r.URL.Query().Get("status"))
-	ms, err := s.opt.Members.ListMembers(r.Context(), members.Filter{Status: status, Sort: "last_name", Today: s.opt.Now()})
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	var buf bytes.Buffer
-	if err := export.WriteMembersCSV(&buf, ms); err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	p := principalFrom(r.Context())
-	s.opt.Log.Info("member export", "user_id", p.UserID, "status", status, "rows", len(ms))
-	name := "clidive-members-" + string(status) + "-" + s.opt.Now().Format("2006-01-02") + ".csv"
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	w.Header().Set("Cache-Control", "no-store")
-	buf.WriteTo(w)
-}
 
 type emailsData struct {
 	Lists         any
@@ -72,7 +44,7 @@ func (s *Server) handleEmailLists(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, r, http.StatusOK, "emails", "Email lists", emailsData{
 		Lists: members.MailingLists, List: list, Label: label, ExcludeLapsed: excl,
-		Emails: emails, Joined: export.JoinEmails(emails, "; "),
+		Emails: emails, Joined: strings.Join(emails, "; "),
 	})
 }
 

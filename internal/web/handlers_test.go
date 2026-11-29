@@ -285,7 +285,6 @@ func TestPermissions(t *testing.T) {
 		{mgr, "GET", "/admin/members", 200},
 		{mgr, "GET", "/admin/members/1", 200},
 		{mgr, "GET", "/admin/payments", 200},
-		{mgr, "GET", "/admin/export.csv", 403},
 		{mgr, "GET", "/admin/emails", 403},
 		{mgr, "GET", "/admin/members/new", 200},
 		{mgr, "POST", "/admin/members/1/archive", 403},
@@ -450,23 +449,6 @@ func TestSinglePaymentAddDelete(t *testing.T) {
 	}
 	if w := e.do(t, "POST", "/admin/members/1/payments/1/delete", tok, url.Values{}); w.Code != http.StatusSeeOther || len(e.fm.payments) != 0 {
 		t.Errorf("delete payment: %d", w.Code)
-	}
-}
-
-func TestExportCSV(t *testing.T) {
-	e := newEnv(t, "")
-	tok := e.fa.session("admin@example.org")
-	w := e.do(t, "GET", "/admin/export.csv", tok, nil)
-	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/csv") ||
-		!strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
-		t.Fatalf("export: %d %v", w.Code, w.Header())
-	}
-	body := w.Body.String()
-	if !strings.Contains(body, "MemberID,Firstname,Lastname") || !strings.Contains(body, "Anchor") || strings.Contains(body, "Current") {
-		t.Error("current export content wrong")
-	}
-	if body := e.do(t, "GET", "/admin/export.csv?status=all", tok, nil).Body.String(); !strings.Contains(body, "Current") {
-		t.Error("all export should include archived members")
 	}
 }
 

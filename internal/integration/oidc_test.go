@@ -891,7 +891,7 @@ func TestEditorRoleAccess(t *testing.T) {
 	if p, _ := as.PrincipalFor(f.ctx, res.UserID, auth.LoginMethodMagicLink); !p.HasRole(auth.RoleEditor) || !p.HasRole(auth.RoleMembershipManager) {
 		t.Error("link sessions carry the editor and committee roles too")
 	}
-	if p, _ := as.PrincipalFor(f.ctx, res.UserID, auth.LoginMethodPassword); !p.HasRole(auth.RoleEditor) || p.Can(auth.PermExport) {
+	if p, _ := as.PrincipalFor(f.ctx, res.UserID, auth.LoginMethodPassword); !p.HasRole(auth.RoleEditor) || p.Can(auth.PermEmailLists) {
 		t.Error("password sessions carry editor, which grants nothing")
 	}
 	as.SetAccess(f.ctx, cliActor, auth.AccessRequest{Email: "cara@example.org", Access: auth.AccessMember, Editor: &no})

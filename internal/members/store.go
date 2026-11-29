@@ -62,7 +62,7 @@ var SortColumns = map[string]string{
 	"archived":   "m.deleted_at",
 }
 
-// Filter selects and orders members for listing and export.
+// Filter selects and orders members for listing.
 type Filter struct {
 	Query  string // free text over names, emails, BSAC number, postcode
 	TypeID int64  // 0 = any; -1 = no type set
