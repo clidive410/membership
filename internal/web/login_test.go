@@ -304,8 +304,8 @@ func TestLoginNext(t *testing.T) {
 		t.Errorf("password login next: %q", got)
 	}
 
-	// A password sign-in goes the same way as a link: to LOGIN_RETURN_URL
-	// when there is no usable next, and to the portal without one.
+	// A password sign-in follows the same rule as a link. Committee users
+	// who manage members stay in the portal even with LOGIN_RETURN_URL.
 	admin := url.Values{"email": {"admin@example.org"}, "password": {"admin-password-123"}}
 	w = e.do(t, "POST", "/login", "", admin)
 	if got := w.Header().Get("Location"); got != "/admin/members" {
@@ -324,9 +324,10 @@ func TestLoginNext(t *testing.T) {
 		t.Errorf("other pages keep form-action 'self': %q", csp)
 	}
 	for next, want := range map[string]string{
-		"":                      "https://www.clidive.org/",
-		"https://evil.example/": "https://www.clidive.org/",
-		"/admin/payments":       "/admin/payments",
+		"":                                "/admin/members",
+		"https://evil.example/":           "/admin/members",
+		"/admin/payments":                 "/admin/payments",
+		"https://www.clidive.org/events/": "https://www.clidive.org/events/",
 	} {
 		form := url.Values{"next": {next}}
 		for k, v := range admin {
@@ -468,5 +469,18 @@ func TestLoginLinkEmailTemplate(t *testing.T) {
 	}
 	if strings.Contains(m.HTML, "<script>") || !strings.Contains(m.HTML, "token=abc&amp;next=") {
 		t.Errorf("HTML body must escape the link: %q", m.HTML)
+	}
+}
+
+// An admin who signs in with an emailed link stays in the portal even when
+// LOGIN_RETURN_URL sends members to the website.
+func TestLoginLinkAdminStaysInPortal(t *testing.T) {
+	ret, _ := url.Parse("https://www.clidive.org/wp-login.php?force_redirect=1")
+	e := newEnv(t, "", func(o *Options) { o.LoginReturnURL = ret })
+	e.fa.addUser("ada@example.org", "", 1, auth.RoleAdmin, auth.RoleMember)
+	_, link := e.requestLink(t, "ada@example.org", nil)
+	w := e.do(t, "GET", pathOf(t, link), "", nil)
+	if got := w.Header().Get("Location"); got != "/admin/members" {
+		t.Errorf("admin link sign-in: redirect %q, want /admin/members", got)
 	}
 }
