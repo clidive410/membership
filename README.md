@@ -6,8 +6,8 @@ membership admin pages of the old PHP site (`old.clidive.org/admin/membership`).
 Infrastructure lives in [`clidive410/infra`](https://github.com/clidive410/infra).
 
 - Committee admin UI: member list with search and type/status filters,
-  create/edit/archive/restore, payment history, bulk payment management, CSV
-  export and mailing-list email lists.
+  create/edit/archive/restore, payment history, bulk payment management and
+  mailing-list email lists.
 - Roles: `admin` (webmaster/committee), `membership_manager`,
   `diving_officer`, `editor` (website editor) and `member`.
 - Members sign in with a single-use link emailed to their primary address
@@ -57,7 +57,6 @@ internal/idp/           OpenID Connect provider: storage for zitadel/oidc, signi
 internal/legacy/        legacy field mapping and idempotent importer
 internal/documents/     document library: access rules, file storage, repository, WP-Filebase import
 internal/programmes/    programmes (dive, training) per year: kinds, events, release, copy to a new year
-internal/export/        CSV export and email-list formatting
 internal/mail/          SMTP sending (STARTTLS) of the sign-in emails
 internal/web/           handlers, middleware, page and email templates, Tabler CSS and overrides (embedded)
 internal/devseed/       invented demo members for `seed-dev`
@@ -166,7 +165,7 @@ admins need not have one.
 
 | Role                 | Can |
 |----------------------|-----|
-| `admin`              | Everything: create, edit all fields, archive/restore, payments, CSV export, email lists, history, and portal access (logins and roles, `/admin/users`). |
+| `admin`              | Everything: create, edit all fields, archive/restore, payments, email lists, history, and portal access (logins and roles, `/admin/users`). |
 | `membership_manager` | View members; create members (all fields on the new-member form); edit membership fields (Clidive type/expiry/join date, BSAC details, query/notes) and club fields (qualifications, previous club, mailing lists and club roles); record and delete payments; bulk payments; view history. On existing records, personal fields are shown read-only. |
 | `member`             | Sign in with an emailed link and view their own record at `/me` (read-only), and members documents. No access to `/admin` (403). Granted automatically on the first link request. Self-service editing (own contact, address and emergency details only) is planned. |
 | `diving_officer`     | Diving Officer: create, edit and release the dive programme and assign the dive manager of each trip (`/admin/programmes`), plus members documents. No access to member records. Granted with the "Diving officer" checkbox in Portal access, or `membership user grant -role diving_officer`. The role is sent in the `roles` claim; WordPress treats it as a plain member. |
@@ -827,8 +826,6 @@ Replicated:
 - Payment management works as before: filter by membership type (Standing
   Order by default), all members ticked by default, one date applied to every
   selected member.
-- Full export of current or all members, sorted by last name, with the legacy
-  column order.
 - The "all members" email list follows the `email-all-auto` view rules: email N
   is used only when "use email N" is ticked, the address is longer than 5
   characters, and the member is not archived. There is one list per legacy flag
@@ -841,9 +838,8 @@ Changed on purpose:
   protection and an audit log. Plain-text legacy passwords are dropped.
 - `last_paid` became a payment history (date required; amount, method and
   note optional). Bulk payment can also set a new Clidive expiry date.
-- The export is a UTF-8 CSV instead of HTML pretending to be `.xls`. Dates are
-  ISO `YYYY-MM-DD`, and it adds the columns the legacy export left out. Cells
-  that could act as spreadsheet formulas are escaped.
+- The full member export (`fulllistexport.php`) is gone: there is no CSV or
+  spreadsheet download of the member list.
 - Email 1 is required and identifies the member: it is stored lower-cased and
   must be unique among non-archived members. Address fields are optional.
 - Gender can be left unstated; the legacy form forced Male.

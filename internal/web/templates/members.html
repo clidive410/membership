@@ -2,17 +2,6 @@
 {{define "heading"}}Members{{end}}
 {{define "subtitle"}}{{$d := .Data}}<div class="page-subtitle">{{if $d.Filtered}}{{$d.Count}} member{{if ne $d.Count 1}}s{{end}} match the current filters{{else}}{{$d.Count}} current member{{if ne $d.Count 1}}s{{end}}{{end}}</div>{{end}}
 {{define "actions"}}
-{{if permit .P "members.export"}}
-<details class="menu">
-  <summary class="btn btn-outline-secondary" aria-haspopup="menu">{{icon "download"}} Export CSV<span class="caret" aria-hidden="true"></span></summary>
-  <div class="dropdown-menu dropdown-menu-end" role="menu">
-    <a class="dropdown-item" role="menuitem" href="{{url "/admin/export.csv"}}">{{icon "file-spreadsheet"}} Current members<small>Not archived, without Social and Honorary</small></a>
-    <a class="dropdown-item" role="menuitem" href="{{url "/admin/export.csv"}}?status=notarchived">{{icon "file-spreadsheet"}} Including Social and Honorary<small>Everyone who is not archived</small></a>
-    <a class="dropdown-item" role="menuitem" href="{{url "/admin/export.csv"}}?status=expired">{{icon "file-spreadsheet"}} Clidive expired<small>Not archived, expiry date has passed</small></a>
-    <a class="dropdown-item" role="menuitem" href="{{url "/admin/export.csv"}}?status=all">{{icon "file-spreadsheet"}} All members<small>Including archived</small></a>
-  </div>
-</details>
-{{end}}
 {{if permit .P "members.create"}}<a class="btn btn-primary" href="{{url "/admin/members/new"}}">{{icon "plus"}} New member</a>{{end}}
 {{end}}
 

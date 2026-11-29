@@ -72,13 +72,13 @@ func TestRolePermissions(t *testing.T) {
 	member := &Principal{Roles: []Role{RoleMember}}
 	var nobody *Principal
 
-	if !admin.Can(PermExport) || !admin.Can(PermEditPersonal) {
+	if !admin.Can(PermEmailLists) || !admin.Can(PermEditPersonal) {
 		t.Error("admin should have full access")
 	}
 	if !mgr.Can(PermEditMembership) || !mgr.Can(PermRecordPayments) || !mgr.Can(PermViewMembers) || !mgr.Can(PermCreateMembers) || !mgr.Can(PermEditClub) {
 		t.Error("membership manager lacks membership permissions")
 	}
-	if mgr.Can(PermEditPersonal) || mgr.Can(PermExport) || mgr.Can(PermArchiveMembers) {
+	if mgr.Can(PermEditPersonal) || mgr.Can(PermEmailLists) || mgr.Can(PermArchiveMembers) {
 		t.Error("membership manager has too many permissions")
 	}
 	if member.Can(PermViewMembers) || member.Can(PermEditMembership) {

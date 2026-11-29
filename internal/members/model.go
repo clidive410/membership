@@ -25,7 +25,7 @@ const (
 // ErrNotFound is returned when a member or payment does not exist.
 var ErrNotFound = errors.New("not found")
 
-// DateLayout is the layout used for dates in forms, CSV and the database.
+// DateLayout is the layout used for dates in forms and the database.
 const DateLayout = "2006-01-02"
 
 // MembershipType is a Clidive membership category.

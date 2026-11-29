@@ -36,7 +36,7 @@ func TestRoutingEdgeCases(t *testing.T) {
 		{"GET", "/", http.StatusSeeOther},
 		{"GET", "/nope", http.StatusNotFound},
 		{"GET", "/logout", http.StatusMethodNotAllowed},
-		{"GET", "/admin/export.csv/", http.StatusNotFound},
+		{"GET", "/admin/export.csv", http.StatusNotFound},
 		{"GET", "/admin/members/new", 200},
 		{"GET", "/admin/members/abc", http.StatusNotFound},
 		{"GET", "/admin/members/999", http.StatusNotFound},

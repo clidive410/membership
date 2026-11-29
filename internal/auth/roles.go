@@ -51,7 +51,6 @@ const (
 	PermEditClub        Permission = "members.edit.club"
 	PermEditMembership  Permission = "members.edit.membership"
 	PermRecordPayments  Permission = "payments.record"
-	PermExport          Permission = "members.export"
 	PermEmailLists      Permission = "members.emaillists"
 	PermViewAudit       Permission = "audit.view"
 	PermManageUsers     Permission = "users.manage"       // portal logins and roles
@@ -74,7 +73,7 @@ func PermManageProgrammeKind(kind string) Permission {
 
 var rolePermissions = map[Role][]Permission{
 	RoleAdmin: {PermViewMembers, PermCreateMembers, PermArchiveMembers, PermEditPersonal, PermEditClub,
-		PermEditMembership, PermRecordPayments, PermExport, PermEmailLists, PermViewAudit, PermManageUsers, PermEditOwnPersonal,
+		PermEditMembership, PermRecordPayments, PermEmailLists, PermViewAudit, PermManageUsers, PermEditOwnPersonal,
 		PermViewDocuments, PermManageDocuments, PermViewProgrammes, PermManageProgrammes},
 	RoleDivingOfficer: {PermViewDocuments, PermViewProgrammes, PermManageProgrammeKind("dive")},
 	RoleMembershipManager: {PermViewMembers, PermCreateMembers, PermEditClub, PermEditMembership, PermRecordPayments, PermViewAudit,
