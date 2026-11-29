@@ -572,6 +572,13 @@ const (
 	// SettingPaymentDetails is how to pay the club (bank details), quoted
 	// in the email that asks for a deposit.
 	SettingPaymentDetails = "payment_details"
+	// SettingTreasurerEmail is the address that also gets a member's reply
+	// to that email ("I have paid"), next to the dive manager.
+	SettingTreasurerEmail = "treasurer_email"
+	// SettingAcceptedNotes is the general information at the end of that
+	// email (what the estimate covers, extra costs, commitment). Empty: a
+	// standard text.
+	SettingAcceptedNotes = "accepted_notes"
 
 	ActionSetting = "setting.update"
 )

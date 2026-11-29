@@ -1,13 +1,29 @@
 {{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>{{end}}
-{{define "content"}}
-<section class="card" aria-labelledby="pd-h">
-  <div class="card-header"><h2 class="card-title" id="pd-h">How members pay the club</h2></div>
-  <form class="card-body" method="post" action="{{url "/trips/payment-details"}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <label class="form-label" for="value">Payment details</label>
-    <textarea class="form-control" id="value" name="value" rows="6" maxlength="2000" aria-describedby="value-hint">{{.Data.Value}}</textarea>
-    <small class="form-hint" id="value-hint">Quoted word for word in the email a member gets when a dive manager accepts them on a trip, under the deposit amount and its reference. For example the account name, sort code and account number. Plain text; it is emailed to members, so write nothing that members should not have.</small>
-    <button type="submit" class="btn btn-primary mt-3">{{icon "device-floppy"}} Save</button>
-  </form>
-</section>
+{{define "subtitle"}}<div class="page-subtitle">What the email to a member accepted on a trip says about paying, and what it tells them at the end.</div>{{end}}
+{{define "content"}}{{$d := .Data}}
+{{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
+<form method="post" action="{{url "/trips/payment-details"}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <section class="card mb-3" aria-labelledby="pd-h">
+    <div class="card-header"><h2 class="card-title" id="pd-h">How members pay the club</h2></div>
+    <div class="card-body">
+      <div class="mb-3"><label class="form-label" for="value">Payment details</label>
+        <textarea class="form-control" id="value" name="value" rows="4" maxlength="2000" aria-describedby="value-hint">{{$d.Set.PaymentDetails}}</textarea>
+        <small class="form-hint" id="value-hint">Quoted word for word under "please send the deposit to the club account", for example the account name, sort code and account number. The trip's own reference ("Ref: 27SPAIN") is added on the next line, so leave it out. Plain text; it is emailed to members, so write nothing that members should not have.</small></div>
+      <div><label class="form-label" for="treasurer_email">Treasurer's email address</label>
+        <input class="form-control" id="treasurer_email" name="treasurer_email" type="email" maxlength="254" value="{{$d.Set.TreasurerEmail}}" placeholder="name@example.org" aria-describedby="tr-hint">
+        <small class="form-hint" id="tr-hint">The email asks the member to reply once they have paid. With an address here, that reply goes to the dive manager and to this address. Empty: to the dive manager only.</small></div>
+    </div>
+  </section>
+  <section class="card mb-3" aria-labelledby="notes-h">
+    <div class="card-header"><h2 class="card-title" id="notes-h">Information for accepted members</h2></div>
+    <div class="card-body">
+      <label class="form-label" for="notes">Text at the end of the email</label>
+      <textarea class="form-control" id="notes" name="notes" rows="22" maxlength="10000" aria-describedby="notes-hint">{{or $d.Set.Notes $d.DefaultNotes}}</textarea>
+      <small class="form-hint" id="notes-hint">The same for every trip: what the dates and the estimated cost mean, the extra costs, commitment. Change the amounts here when the club changes them. Formatting as in the programme texts: <code>**bold**</code>, <code>[link text](https://…)</code>, lines starting with <code>-</code> for a list. Save it empty to go back to the standard text.</small>
+    </div>
+  </section>
+  <button type="submit" class="btn btn-primary">{{icon "device-floppy"}} Save</button>
+  <p class="small text-secondary mt-3">To see the whole email, accept someone on a trip: the email is shown before anything is sent.</p>
+</form>
 {{end}}

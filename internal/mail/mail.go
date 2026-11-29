@@ -33,6 +33,8 @@ type Message struct {
 	// ReplyTo, when set, is where replies go instead of the sender: a bare
 	// address, with ReplyToName as its display name.
 	ReplyTo, ReplyToName string
+	// ReplyToAlso are further bare addresses replies go to as well.
+	ReplyToAlso []string
 }
 
 // Sender delivers messages.
@@ -209,7 +211,7 @@ func randomHex(n int) string {
 
 // Build renders m as an RFC 5322 message with CRLF line endings.
 func Build(from *mail.Address, m Message, now time.Time) ([]byte, error) {
-	for _, v := range []string{m.To, m.Subject, m.ReplyTo, m.ReplyToName} {
+	for _, v := range append([]string{m.To, m.Subject, m.ReplyTo, m.ReplyToName}, m.ReplyToAlso...) {
 		if err := checkHeaderValue(v); err != nil {
 			return nil, err
 		}
@@ -223,7 +225,11 @@ func Build(from *mail.Address, m Message, now time.Time) ([]byte, error) {
 	h("From", from.String())
 	h("To", (&mail.Address{Address: m.To}).String())
 	if m.ReplyTo != "" {
-		h("Reply-To", (&mail.Address{Name: m.ReplyToName, Address: m.ReplyTo}).String())
+		to := []string{(&mail.Address{Name: m.ReplyToName, Address: m.ReplyTo}).String()}
+		for _, a := range m.ReplyToAlso {
+			to = append(to, (&mail.Address{Address: a}).String())
+		}
+		h("Reply-To", strings.Join(to, ", "))
 	}
 	h("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
 	h("Date", now.Format(time.RFC1123Z))
