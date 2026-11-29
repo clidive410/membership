@@ -266,7 +266,9 @@ func (s *Store) SetPublished(ctx context.Context, a members.Actor, id int64, pub
 
 const eventCols = `e.id, e.programme_id, e.starts_on, e.ends_on, e.title, e.location, COALESCE(e.grade, ''), e.spaces, e.cost, e.deposit,
 	e.cost_note, COALESCE(e.deposit_code, ''), e.details, e.status_note, e.organiser_member_id,
-	COALESCE(TRIM(CONCAT(m.first_name, ' ', m.last_name)), ''), COALESCE(m.email1, ''), e.cancelled_at, e.created_at, e.updated_at`
+	COALESCE(TRIM(CONCAT(m.first_name, ' ', m.last_name)), ''), COALESCE(m.email1, ''), e.cancelled_at, e.created_at, e.updated_at,
+	(SELECT COUNT(*) FROM programme_bookings b WHERE b.event_id = e.id AND b.status = 'approved'),
+	(SELECT COUNT(*) FROM programme_bookings b WHERE b.event_id = e.id AND b.status = 'waitlist')`
 
 const eventFrom = ` FROM programme_events e LEFT JOIN members m ON m.id = e.organiser_member_id`
 
@@ -274,7 +276,7 @@ func scanEvent(sc scanner) (Event, error) {
 	var e Event
 	err := sc.Scan(&e.ID, &e.ProgrammeID, &e.StartsOn, &e.EndsOn, &e.Title, &e.Location, &e.Grade, &e.Spaces, &e.Cost, &e.Deposit,
 		&e.CostNote, &e.DepositCode, &e.Details, &e.StatusNote, &e.OrganiserMemberID, &e.OrganiserName, &e.OrganiserEmail,
-		&e.CancelledAt, &e.CreatedAt, &e.UpdatedAt)
+		&e.CancelledAt, &e.CreatedAt, &e.UpdatedAt, &e.Booked, &e.Waiting)
 	return e, err
 }
 

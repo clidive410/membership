@@ -40,7 +40,8 @@ func formatBytes(n int64) string {
 type pageTemplate struct{ t *template.Template }
 
 var pageNames = []string{"login", "linksent", "forgot", "reset", "users", "me", "members", "member", "payments", "emails", "error", "consent", "endsession", "documents", "docadmin", "doccategory", "document",
-	"programmes", "programme", "programmeevent", "programmepreview"}
+	"programmes", "programme", "programmeevent", "programmepreview",
+	"trips", "trip", "tripconfirm", "paymentdetails"}
 
 // typeColors maps the legacy membership type ids to badge colours; unknown
 // types fall back to the default badge.
@@ -185,6 +186,8 @@ func mustParseTemplates(base string) map[string]*pageTemplate {
 				return roleName(auth.RoleMembershipManager)
 			case p.HasRole(auth.RoleDivingOfficer):
 				return roleName(auth.RoleDivingOfficer)
+			case p.HasRole(auth.RoleTreasurer):
+				return roleName(auth.RoleTreasurer)
 			case p.HasRole(auth.RoleEditor) && !p.HasRole(auth.RoleMember):
 				return roleName(auth.RoleEditor)
 			}
@@ -192,6 +195,10 @@ func mustParseTemplates(base string) map[string]*pageTemplate {
 		},
 		"roleName": roleName,
 		"lower":    strings.ToLower,
+		// ukday formats a day as dd/mm/yyyy.
+		"ukday":     func(t time.Time) string { return t.Format("02/01/2006") },
+		"tripName":  tripName,
+		"tripDates": func(e programmes.Event) string { return tripDates(&e) },
 		// markdown renders a programme text (see programmes.RenderMarkdown).
 		"markdown": programmes.RenderMarkdown,
 		// ifElse picks one of two values.
@@ -244,58 +251,73 @@ type page struct {
 // Shell reports whether to show the admin layout (sidebar, top bar). Other
 // signed-in users (members) get a slim top bar; visitors a centred page.
 func (p page) Shell() bool {
-	return p.P.Can(auth.PermViewMembers) || p.P.Can(auth.PermViewProgrammes)
+	return p.P.Can(auth.PermViewMembers) || p.P.Can(auth.PermViewProgrammes) || p.P.Can(auth.PermViewTrips)
 }
 
 // flashes are fixed messages selected by a ?flash= key, so no user input is
 // ever reflected.
 var flashes = map[string]string{
-	"created":          "Member created.",
-	"saved":            "Member saved.",
-	"unchanged":        "No changes to save.",
-	"archived":         "Member archived. They no longer receive mailing-list emails; you can restore them below.",
-	"restored":         "Member restored.",
-	"payment":          "Payment recorded.",
-	"payment-deleted":  "Payment deleted.",
-	"loggedout":        "You have been signed out.",
-	"password-set":     "Your password has been set.",
-	"access-saved":     "Portal access updated.",
-	"access-revoked":   "Portal access removed: the login is disabled and signed out everywhere.",
-	"invite-sent":      "Invitation emailed: it carries a link to set a password, valid for 7 days.",
-	"prog-created":     "Programme created. It stays hidden until you release it.",
-	"prog-copied":      "Programme created with the previous year's events, moved to the same weekdays. Check the dates, organisers and deposit codes. It stays hidden until you release it.",
-	"prog-saved":       "Programme saved.",
-	"prog-published":   "The programme is released: the website now shows it.",
-	"prog-unpublished": "The programme is withdrawn from the website and its timed release is cleared.",
-	"event-created":    "Added to the programme.",
-	"event-saved":      "Saved.",
-	"event-cancelled":  "Cancelled: it is no longer shown on the programme. It stays in this list, and you can restore it.",
-	"event-restored":   "Restored.",
-	"cat-created":      "Folder created.",
-	"cat-saved":        "Folder saved.",
-	"cat-archived":     "Folder archived: it and everything in it are hidden from the library.",
-	"cat-restored":     "Folder restored.",
-	"doc-uploaded":     "Document uploaded.",
-	"doc-saved":        "Document saved.",
-	"doc-replaced":     "File replaced.",
-	"doc-archived":     "Document archived: it is hidden from the library; the file is kept.",
-	"doc-restored":     "Document restored.",
+	"created":               "Member created.",
+	"saved":                 "Member saved.",
+	"unchanged":             "No changes to save.",
+	"archived":              "Member archived. They no longer receive mailing-list emails; you can restore them below.",
+	"restored":              "Member restored.",
+	"payment":               "Payment recorded.",
+	"payment-deleted":       "Payment deleted.",
+	"loggedout":             "You have been signed out.",
+	"password-set":          "Your password has been set.",
+	"access-saved":          "Portal access updated.",
+	"access-revoked":        "Portal access removed: the login is disabled and signed out everywhere.",
+	"invite-sent":           "Invitation emailed: it carries a link to set a password, valid for 7 days.",
+	"trip-spaces":           "Number of spaces saved.",
+	"booking-waitlisted":    "On the wait list. No email was sent.",
+	"booking-cancelled":     "Booking cancelled. No email was sent; a recorded deposit stays on record.",
+	"booking-approved":      "Accepted, and the email asking for the deposit has been sent.",
+	"deposit-paid":          "Deposit recorded, and the email confirming the place has been sent.",
+	"deposit-updated":       "Deposit date changed. No email was sent.",
+	"deposit-cleared":       "Deposit record removed. No email was sent.",
+	"email-sent":            "Email sent.",
+	"payment-details-saved": "Payment details saved. They are quoted in every new email that asks for a deposit.",
+	"prog-created":          "Programme created. It stays hidden until you release it.",
+	"prog-copied":           "Programme created with the previous year's events, moved to the same weekdays. Check the dates, organisers and deposit codes. It stays hidden until you release it.",
+	"prog-saved":            "Programme saved.",
+	"prog-published":        "The programme is released: the website now shows it.",
+	"prog-unpublished":      "The programme is withdrawn from the website and its timed release is cleared.",
+	"event-created":         "Added to the programme.",
+	"event-saved":           "Saved.",
+	"event-cancelled":       "Cancelled: it is no longer shown on the programme. It stays in this list, and you can restore it.",
+	"event-restored":        "Restored.",
+	"cat-created":           "Folder created.",
+	"cat-saved":             "Folder saved.",
+	"cat-archived":          "Folder archived: it and everything in it are hidden from the library.",
+	"cat-restored":          "Folder restored.",
+	"doc-uploaded":          "Document uploaded.",
+	"doc-saved":             "Document saved.",
+	"doc-replaced":          "File replaced.",
+	"doc-archived":          "Document archived: it is hidden from the library; the file is kept.",
+	"doc-restored":          "Document restored.",
 }
 
 // flashErrors are fixed error messages selected by ?flash=.
 var flashErrors = map[string]string{
-	"self-lockout":  "You cannot remove your own admin access. Ask another admin to change it.",
-	"choose-role":   "Choose a role before sending an invitation.",
-	"link-conflict": "This login or member record is already linked to another one. Fix the link with `membership user link` first.",
-	"no-email":      "This member has no primary email address, so they cannot have a login.",
-	"bad-email":     "Please enter a valid email address.",
-	"invite-failed": "The access was saved, but the invitation email could not be sent. Check the mail settings and try again.",
+	"booking-approved-noemail":   "Accepted, but the email could not be sent. Check the mail settings, then use \"Send again\" on the booking.",
+	"booking-approved-noaddress": "Accepted. No email was sent: this member has no email address on record.",
+	"deposit-paid-noemail":       "Deposit recorded, but the email could not be sent. Use \"Send again\" on the booking.",
+	"deposit-paid-noaddress":     "Deposit recorded. No email was sent: this member has no email address on record.",
+	"email-sent-noemail":         "The email could not be sent. Check the mail settings and try again.",
+	"self-lockout":               "You cannot remove your own admin access. Ask another admin to change it.",
+	"choose-role":                "Choose a role before sending an invitation.",
+	"link-conflict":              "This login or member record is already linked to another one. Fix the link with `membership user link` first.",
+	"no-email":                   "This member has no primary email address, so they cannot have a login.",
+	"bad-email":                  "Please enter a valid email address.",
+	"invite-failed":              "The access was saved, but the invitation email could not be sent. Check the mail settings and try again.",
 }
 
 // navFor maps a page template to its sidebar entry.
 var navFor = map[string]string{"users": "users", "members": "members", "member": "members", "payments": "payments", "emails": "emails", "me": "me",
 	"documents": "documents", "docadmin": "documents", "doccategory": "documents", "document": "documents",
-	"programmes": "programmes", "programme": "programmes", "programmeevent": "programmes", "programmepreview": "programmes"}
+	"programmes": "programmes", "programme": "programmes", "programmeevent": "programmes", "programmepreview": "programmes",
+	"trips": "trips", "trip": "trips", "tripconfirm": "trips", "paymentdetails": "trips"}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
 	pg := page{

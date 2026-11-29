@@ -61,6 +61,7 @@
   <input type="hidden" name="access" value="{{$v.Current}}">
   {{- if $v.Editor}}<input type="hidden" name="editor" value="1">{{end}}
   {{- if $v.DivingOfficer}}<input type="hidden" name="diving_officer" value="1">{{end}}
+  {{- if $v.Treasurer}}<input type="hidden" name="treasurer" value="1">{{end}}
   <button type="submit" name="action" value="invite" class="btn btn-outline-secondary btn-sm">{{icon "mail"}} Send reset email</button>
   <small class="form-hint w-100">This is your own login: you cannot remove your own access. Ask another admin.</small>
   {{- else}}
@@ -70,6 +71,8 @@
     <label class="form-check-label small" for="{{.ID}}-editor">Website editor</label></div>
   <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="{{.ID}}-do" name="diving_officer" value="1"{{if $v.DivingOfficer}} checked{{end}}>
     <label class="form-check-label small" for="{{.ID}}-do">Diving officer</label></div>
+  <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="{{.ID}}-tr" name="treasurer" value="1"{{if $v.Treasurer}} checked{{end}}>
+    <label class="form-check-label small" for="{{.ID}}-tr">Treasurer</label></div>
   <button type="submit" name="action" value="save" class="btn btn-primary btn-sm">{{icon "device-floppy"}} Save</button>
   <button type="submit" name="action" value="invite" class="btn btn-outline-secondary btn-sm">{{icon "mail"}} Send invite / reset email</button>
   {{- end}}

@@ -85,7 +85,7 @@ func AccessOf(roles []Role, disabled bool) Access {
 		return AccessAdmin
 	case has(RoleMembershipManager):
 		return AccessMembershipManager
-	case has(RoleMember), has(RoleEditor), has(RoleDivingOfficer):
+	case has(RoleMember), has(RoleEditor), has(RoleDivingOfficer), has(RoleTreasurer):
 		return AccessMember
 	}
 	return AccessNone
@@ -111,7 +111,7 @@ func (u *User) Editor() bool {
 // ExtraRoles are the roles an admin grants with a checkbox next to the
 // access level (AccessRequest.Extra). They are orthogonal to the level.
 // The website editor role is the older AccessRequest.Editor.
-var ExtraRoles = []Role{RoleDivingOfficer}
+var ExtraRoles = []Role{RoleDivingOfficer, RoleTreasurer}
 
 // HasRole reports whether the login is enabled and has role r.
 func (u *User) HasRole(r Role) bool { return !u.Disabled && slices.Contains(u.Roles, r) }

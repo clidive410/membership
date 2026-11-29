@@ -121,9 +121,12 @@ type Event struct {
 	OrganiserMemberID sql.NullInt64
 	OrganiserName     string // read-only, joined from members
 	OrganiserEmail    string // read-only, the member's primary email
-	CancelledAt       sql.NullTime
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// Booked and Waiting count the event's approved and wait-listed
+	// bookings (read-only).
+	Booked, Waiting int64
+	CancelledAt     sql.NullTime
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Cancelled reports whether the event has been cancelled.
@@ -271,11 +274,12 @@ func (e *Event) CopyForYear(from, to int) Event {
 	c.DepositCode = RecodeForYear(e.DepositCode, from, to)
 	c.StatusNote = ""
 	c.CancelledAt = sql.NullTime{}
+	c.Booked, c.Waiting = 0, 0
 	return c
 }
 
-// Availability is how full an event is. Bookings arrive in a later step;
-// until then nobody is booked, so every space is left.
+// Availability is how full an event is: an approved booking takes a space
+// whether or not its deposit is paid.
 type Availability struct {
 	Spaces sql.NullInt64 // total, NULL when the event has no limit
 	Booked int64         // approved bookings
@@ -296,4 +300,6 @@ func (a Availability) Full() bool {
 }
 
 // Availability returns how full the event is.
-func (e *Event) Availability() Availability { return Availability{Spaces: e.Spaces} }
+func (e *Event) Availability() Availability {
+	return Availability{Spaces: e.Spaces, Booked: e.Booked}
+}

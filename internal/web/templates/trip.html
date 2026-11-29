@@ -1,0 +1,134 @@
+{{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>{{end}}
+{{define "subtitle"}}<div class="page-subtitle">{{tripDates .Data.T.Event}}{{with .Data.T.Grade}} · {{.}}{{end}} · {{$.Data.Kind.OrganiserLabel}}: {{or .Data.T.OrganiserName "not assigned"}}</div>{{end}}
+
+{{/* depositcell: the deposit of one accepted booking. Keys: Row, D (page data), CSRF. */}}
+{{define "depositcell"}}{{$b := .Row.B}}{{$d := .D}}
+{{if $b.Paid}}<span class="badge bg-green-lt">paid {{ukdate $b.DepositPaidOn}}</span>
+  {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-inline">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="action" value="clear">
+    <button type="submit" class="btn btn-sm btn-ghost-secondary" title="Remove this deposit record (no email)">Undo</button></form>{{end}}
+  <div class="small text-secondary">recorded by {{$b.DepositMarkedBy}}{{if $b.PaidEmailAt.Valid}} · confirmation emailed {{ukdate $b.PaidEmailAt}}{{end}}</div>
+{{else}}<span class="badge bg-yellow-lt">awaiting deposit{{if .Row.DaysUnpaid}} · {{.Row.DaysUnpaid}} days{{end}}</span>
+  {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-flex gap-1 mt-1">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label class="visually-hidden" for="paid-{{$b.ID}}">Date {{$b.MemberName}}'s deposit was paid</label>
+    <input class="form-control form-control-sm deposit-date" id="paid-{{$b.ID}}" name="paid_on" value="{{$d.Today}}" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off">
+    <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Record deposit…</button></form>{{end}}
+{{end}}{{end}}
+
+{{define "content"}}{{$d := .Data}}{{$t := $d.T}}{{$run := $d.Access.Run}}
+{{if not .Shell}}<div class="me-header mb-3"><div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>
+  <h1 class="page-title">{{tripName $t.Event}}</h1><div class="text-secondary">{{tripDates $t.Event}}{{with $t.Grade}} · {{.}}{{end}}</div></div>{{template "flash" .}}{{end}}
+{{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
+{{if $t.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This trip is cancelled.</div></div>{{end}}
+
+<div class="row row-cards mb-3">
+  <div class="col-md-7">
+    <section class="card h-100" aria-labelledby="sum-h">
+      <div class="card-header"><h2 class="card-title" id="sum-h">Places</h2></div>
+      <div class="card-body">
+        <dl class="datagrid">
+          <div class="datagrid-item"><dt class="datagrid-title">Accepted</dt><dd class="datagrid-content num">{{len $d.Approved}}{{if $t.Spaces.Valid}} of {{$t.Spaces.Int64}}{{end}}{{if $t.Availability.Full}} <span class="badge bg-red-lt">full</span>{{end}}</dd></div>
+          <div class="datagrid-item"><dt class="datagrid-title">Deposits received</dt><dd class="datagrid-content num">{{$d.Paid}} of {{len $d.Approved}}</dd></div>
+          <div class="datagrid-item"><dt class="datagrid-title">Wait list</dt><dd class="datagrid-content num">{{len $d.Waiting}}</dd></div>
+          <div class="datagrid-item"><dt class="datagrid-title">Deposit</dt><dd class="datagrid-content">{{or (pounds $t.Deposit) "—"}}{{with $t.DepositCode}} · <code>{{.}}</code>{{end}}</dd></div>
+        </dl>
+        <p class="small text-secondary mt-3 mb-0">Booking Policy: only a deposit secures a place. An accepted member takes a space straight away so that the trip cannot be overbooked, but stays marked "awaiting deposit" until it arrives. If it does not, move them back to the wait list.</p>
+      </div>
+    </section>
+  </div>
+  {{if $run}}<div class="col-md-5">
+    <section class="card h-100" aria-labelledby="sp-h">
+      <div class="card-header"><h2 class="card-title" id="sp-h">Spaces</h2></div>
+      <form class="card-body" method="post" action="{{$d.Path}}/spaces">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <label class="form-label" for="spaces">Number of spaces</label>
+        <div class="d-flex gap-2"><input class="form-control spaces-input" id="spaces" name="spaces" inputmode="numeric" maxlength="3" value="{{if $d.Form.Has "spaces"}}{{$d.Form.Get "spaces"}}{{else if $t.Spaces.Valid}}{{$t.Spaces.Int64}}{{end}}" aria-describedby="spaces-hint">
+          <button type="submit" class="btn btn-outline-primary">{{icon "device-floppy"}} Save</button></div>
+        <small class="form-hint" id="spaces-hint">Not fewer than the members already accepted. Empty for no limit. The website shows the spaces left to members.</small>
+      </form>
+    </section>
+  </div>{{end}}
+</div>
+
+{{if and $run (not $t.Cancelled)}}
+<section class="card mb-3" aria-labelledby="add-h">
+  <div class="card-header"><h2 class="card-title" id="add-h">{{icon "user-plus"}} Add a member</h2></div>
+  <form class="card-body" method="post" action="{{$d.Path}}/bookings">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-4"><label class="form-label required" for="member">Member</label>
+        <input class="form-control" id="member" name="member" list="member-list" value="{{$d.Form.Get "member"}}" autocomplete="off" placeholder="Start typing a name" required>
+        <datalist id="member-list">{{range $d.Members}}<option value="{{.Name}}"></option>{{end}}</datalist></div>
+      <div class="col-md-4"><label class="form-label" for="note">Note</label>
+        <input class="form-control" id="note" name="note" maxlength="255" value="{{$d.Form.Get "note"}}" placeholder="Optional, e.g. boat handler"></div>
+      <div class="col-md-4 d-flex gap-2">
+        <button type="submit" name="as" value="approved" class="btn btn-primary">{{icon "check"}} Accept…</button>
+        <button type="submit" name="as" value="waitlist" class="btn btn-outline-secondary">Add to wait list</button></div>
+    </div>
+    <small class="form-hint mt-2">"Accept…" shows the email that asks the member for the deposit and sends it when you confirm. The wait list sends nothing.
+      {{if not $d.PaymentDetailsSet}}<strong>The club's payment details are not set yet</strong>, so that email cannot say how to pay{{if permit .P "trips.payment_details"}}: <a href="{{url "/trips/payment-details"}}">set them</a>{{else}}; ask the Treasurer to set them{{end}}.{{end}}</small>
+  </form>
+</section>
+{{end}}
+
+<section class="card mb-3" aria-labelledby="acc-h">
+  <div class="card-header"><h2 class="card-title" id="acc-h">Accepted</h2><span class="card-actions text-secondary small">{{len $d.Approved}}</span></div>
+  {{if $d.Approved}}<div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col">Member</th><th scope="col">Deposit</th>{{if $run}}<th scope="col">Accepted</th><th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+    <tbody>{{range $d.Approved}}{{$b := .B}}<tr id="booking-{{$b.ID}}">
+      <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
+        {{if $run}}{{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
+        {{range .Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}{{end}}</td>
+      <td>{{template "depositcell" (dict "Row" . "D" $d "CSRF" $.CSRF)}}</td>
+      {{if $run}}<td class="small text-secondary">{{ukdate $b.ApprovedAt}}<br>{{if $b.ApprovedEmailAt.Valid}}emailed {{ukdate $b.ApprovedEmailAt}}{{else}}not emailed{{end}}</td>
+      <td class="text-end"><div class="btn-list justify-content-end flex-nowrap">
+        {{if $b.MemberEmail}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/email"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="email" value="{{if $b.Paid}}paid{{else}}approved{{end}}"><button type="submit" class="btn btn-sm btn-ghost-secondary text-nowrap">{{icon "mail"}} Send again…</button></form>{{end}}
+        <form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/status"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button type="submit" name="to" value="waitlist" class="btn btn-sm btn-outline-secondary text-nowrap">To wait list</button>
+          <button type="submit" name="to" value="cancelled" class="btn btn-sm btn-outline-danger">Cancel</button></form>
+      </div></td>{{end}}
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="card-body text-secondary">Nobody is accepted on this trip yet.</div>{{end}}
+</section>
+
+<section class="card mb-3" aria-labelledby="waitlist">
+  <div class="card-header"><h2 class="card-title" id="waitlist">Wait list</h2><span class="card-actions text-secondary small">{{len $d.Waiting}}</span></div>
+  {{if $d.Waiting}}<div class="table-responsive"><table class="table table-vcenter card-table">
+    <thead><tr><th scope="col" class="w-1">#</th><th scope="col">Member</th>{{if $run}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+    <tbody>{{range $i, $row := $d.Waiting}}{{$b := $row.B}}<tr id="booking-{{$b.ID}}">
+      <td class="num">{{$b.WaitlistPosition.Int64}}</td>
+      <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
+        {{if $run}}{{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
+        {{range $row.Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}
+        {{if $b.Paid}}<div class="small text-secondary">deposit on record, paid {{ukdate $b.DepositPaidOn}}</div>{{end}}{{end}}</td>
+      {{if $run}}<td class="text-end"><div class="btn-list justify-content-end flex-nowrap">
+        <form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/move"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button type="submit" name="dir" value="up" class="btn btn-sm btn-ghost-secondary" aria-label="Move {{$b.MemberName}} up"{{if eq $i 0}} disabled{{end}}>{{icon "chevron-up"}}</button>
+          <button type="submit" name="dir" value="down" class="btn btn-sm btn-ghost-secondary" aria-label="Move {{$b.MemberName}} down">{{icon "chevron-down"}}</button></form>
+        <form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/status"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button type="submit" name="to" value="approved" class="btn btn-sm btn-primary text-nowrap">Accept…</button>
+          <button type="submit" name="to" value="cancelled" class="btn btn-sm btn-outline-danger">Cancel</button></form>
+      </div></td>{{end}}
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="card-body text-secondary">Nobody is waiting.</div>{{end}}
+</section>
+
+{{if $d.Cancelled}}
+<section class="card" aria-labelledby="can-h">
+  <div class="card-header"><h2 class="card-title" id="can-h">Cancelled</h2><span class="card-actions text-secondary small">{{len $d.Cancelled}}</span></div>
+  <div class="table-responsive"><table class="table table-vcenter card-table">
+    <tbody>{{range $d.Cancelled}}{{$b := .B}}<tr id="booking-{{$b.ID}}" class="text-secondary">
+      <td>{{$b.MemberName}}{{if $b.Paid}}<div class="small">deposit on record, paid {{ukdate $b.DepositPaidOn}}
+        {{if $d.Access.Deposits}}<form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/deposit" class="d-inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="action" value="clear">
+          <button type="submit" class="btn btn-sm btn-ghost-secondary">Remove record</button></form>{{end}}</div>{{end}}</td>
+      {{if $run}}<td class="text-end"><form method="post" action="{{$d.Path}}/bookings/{{$b.ID}}/status"><input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <button type="submit" name="to" value="waitlist" class="btn btn-sm btn-outline-secondary">{{icon "restore"}} Back to wait list</button></form></td>{{end}}
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+{{end}}

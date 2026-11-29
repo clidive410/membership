@@ -1,0 +1,13 @@
+<p>Hello {{.FirstName}},</p>
+<p>{{.Manager}} has accepted your booking on this Clidive trip:</p>
+<p><strong>{{.Trip}}</strong><br>{{.Dates}}</p>
+{{if .Deposit}}<p><strong>Your place is not secured yet.</strong> It is secured when your deposit has been received: places are not held while a deposit is outstanding.</p>
+<p>Deposit: <strong>{{.Deposit}}</strong><br>Reference: <strong>{{.Code}}</strong></p>
+{{if .PaymentDetails}}<p style="white-space:pre-line">{{.PaymentDetails}}</p>{{else}}<p>{{.Manager}} will tell you how to pay.</p>{{end}}
+<p>Please use the reference exactly as shown, so that the Treasurer can match your payment to the trip. You will get another email when it has arrived.</p>
+{{else}}<p>No deposit is needed for this trip.</p>{{end}}
+{{if .Cost}}<p>The estimated cost of the trip is {{.Cost}}{{if .CostNote}} ({{.CostNote}}){{end}}.</p>{{end}}
+{{range .Issues}}<p><strong>Please note:</strong> {{.}}. You need current Clidive and BSAC membership to dive with the club; without BSAC membership you are not insured.</p>{{end}}
+<p>The <a href="{{.PolicyURL}}">Booking Policy</a> explains what happens if you have to pull out, and recommends travel insurance with cancellation cover for longer trips.</p>
+<p>Questions about the trip: reply to this email, it goes to {{.Manager}}.</p>
+<p>Clidive BSAC 410</p>

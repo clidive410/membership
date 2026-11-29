@@ -238,3 +238,8 @@ fieldset[disabled] .card-body { background: var(--tblr-bg-surface-secondary, #f9
 /* Rendered Markdown (programme texts): no gap after the last paragraph or list. */
 .markdown > :last-child { margin-bottom: 0; }
 .markdown ul, .markdown ol { padding-left: 1.25rem; }
+
+/* Trips: short inputs, and the email shown before it is sent. */
+.deposit-date { max-width: 8.5rem; }
+.spaces-input { max-width: 6rem; }
+.email-preview { white-space: pre-wrap; font-family: inherit; font-size: inherit; color: var(--tblr-body-color); background: var(--tblr-bg-surface-secondary); border: 1px solid var(--tblr-border-color); border-radius: var(--tblr-border-radius); padding: 1rem; margin: 0; max-width: 46rem; }

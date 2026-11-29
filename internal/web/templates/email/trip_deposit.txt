@@ -1,0 +1,18 @@
+Hello {{.FirstName}},
+
+Your deposit of {{.Deposit}} for this Clidive trip has been received:
+
+  {{.Trip}}
+  {{.Dates}}
+
+Your place is confirmed.
+{{if .Cost}}
+The estimated cost of the trip is {{.Cost}}{{if .CostNote}} ({{.CostNote}}){{end}}{{if .Balance}}, so about {{.Balance}} is still to pay{{end}}. {{.Manager}} will tell you the final amount.
+{{end}}
+If you have to pull out, tell {{.Manager}} as soon as you can. The Booking
+Policy explains what happens to your deposit:
+{{.PolicyURL}}
+
+Questions about the trip: reply to this email, it goes to {{.Manager}}.
+
+Clidive BSAC 410

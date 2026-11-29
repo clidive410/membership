@@ -170,6 +170,7 @@ admins need not have one.
 | `membership_manager` | View members; create members (all fields on the new-member form); edit membership fields (Clidive type/expiry/join date, BSAC details, query/notes) and club fields (qualifications, previous club, mailing lists and club roles); record and delete payments; bulk payments; view history. On existing records, personal fields are shown read-only. |
 | `member`             | Sign in with an emailed link and view their own record at `/me` (read-only), and members documents. No access to `/admin` (403). Granted automatically on the first link request. Self-service editing (own contact, address and emergency details only) is planned. |
 | `diving_officer`     | Diving Officer: create, edit and release the dive programme and assign the dive manager of each trip (`/admin/programmes`), plus members documents. No access to member records. Granted with the "Diving officer" checkbox in Portal access, or `membership user grant -role diving_officer`. The role is sent in the `roles` claim; WordPress treats it as a plain member. |
+| `treasurer`          | See every trip's bookings and record deposits (`/trips`), edit the payment details quoted to members, plus members documents. No member records, no contact details. Granted with the "Treasurer" checkbox in Portal access, or `membership user grant -role treasurer`. |
 | `editor`             | Website editor: no portal permission beyond their own record and members documents. It exists for the `roles` claim, which the WordPress site maps to its editor role. Granted with the "Website editor" checkbox in Portal access, or `membership user grant -role editor`. |
 
 A user's roles do not depend on how they signed in: a session started
@@ -205,7 +206,7 @@ login with the member's primary email (read-only for membership managers).
 
 Both offer one role select, a **Website editor** and a **Diving officer**
 checkbox (the `editor` and `diving_officer` roles, independent of the
-level) and two buttons:
+level; there is a **Treasurer** checkbox too) and two buttons:
 
 - **Save** sets the access level:
   - `none` revokes every role, **disables** the login, ends all its
@@ -458,8 +459,54 @@ typed (`intro`, `members_notes`, `details`) and rendered (`intro_html`,
 HTML the author typed, scripts, images or links with a dangerous scheme
 (`programmes.RenderMarkdown`); the website still filters it to a short
 list of tags. The status note is plain text. Bookings are not implemented yet, so
-`spaces_left` equals `spaces` and `full` is false unless a trip has 0
-spaces (see `docs/dive-programme-plan.md` for the next steps).
+`spaces_left` is the trip's spaces minus the members accepted on it (see
+[Trips and bookings](#trips-and-bookings)).
+
+## Trips and bookings
+
+A trip is a programme event of a kind that takes bookings (`uses_bookings`,
+the dive programme). Members still ask for a place by emailing the dive
+manager, as the Booking Policy says; the dive manager then keeps the trip
+in the portal.
+
+| Who | Where | Can |
+|-----|-------|-----|
+| The trip's dive manager (any member, no role) | "Trips you are the dive manager of" on `/me`, `/trips`, `/trips/{id}` | Add members as accepted or to the wait list, accept from the wait list, move back, cancel, reorder the wait list, change the number of spaces, record deposits, resend emails. Sees the members' email addresses and a warning when a Clidive or BSAC membership ends before the trip does. |
+| Diving Officer, admin | "Trips" in the sidebar | The same on every trip (`auth.Principal.CanRunEvent`). |
+| `treasurer` | "Trips" in the sidebar | See every trip's names and deposits, record or undo deposits, resend the "deposit received" email, edit the payment details. No contact details, no accepting or cancelling, no member records. Granted with the "Treasurer" checkbox in Portal access. |
+| A member | "My trips" on `/me` | See their own places (wait list number, awaiting deposit with the amount and reference, or confirmed), once the programme is released. |
+
+A booking (`programme_bookings`) is `approved` (shown as "accepted"),
+`waitlist` (ordered) or `cancelled`; `requested` is reserved for members
+asking for a place in the portal, which nothing does yet.
+
+- **Spaces.** An accepted member takes a space at once, deposit paid or
+  not, so a trip cannot be overbooked; the trip page, `/me` and the emails
+  all say the place is only secured by the deposit. Accepting on a full
+  trip is refused. The number of spaces cannot go below the members
+  accepted. The API's `spaces_left` and `full` follow the bookings.
+- **Deposits.** Recorded with the date of the payment, by the dive manager,
+  the Diving Officer, the Treasurer or an admin. The record stays when the
+  booking is cancelled or moved to the wait list (the club keeps the
+  money), until someone removes it.
+- **Emails, always confirmed first.** Accepting a member sends "you are
+  accepted, please pay your deposit" (amount, the trip's deposit code as
+  reference, the payment details, a warning if a membership will have
+  lapsed); recording a deposit for the first time sends "deposit received,
+  your place is confirmed". Replies go to the dive manager. Every action
+  that sends an email first shows a page with the email exactly as it will
+  go out and does nothing until it is confirmed there; so does "Send
+  again". The wait list, cancelling, changing a deposit date and undoing a
+  deposit send nothing. If sending fails the change stays and the page says
+  so. A member with no email address is accepted without an email, and the
+  page says that too.
+- **Payment details** (`/trips/payment-details`, Treasurer, Diving Officer,
+  admin): the text quoted in the first email under the amount and
+  reference, for example the bank account. Until it is set, the email says
+  the dive manager will explain how to pay, and the confirmation page
+  warns.
+
+Every change is in the audit log, against the member it concerns.
 
 ## Member sign-in (email links)
 
