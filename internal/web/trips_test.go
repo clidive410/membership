@@ -162,8 +162,11 @@ func TestAcceptConfirmsTheEmail(t *testing.T) {
 		!strings.Contains(sent[0].Subject, "Spain: Wrecks and pinnacles") || !strings.Contains(sent[0].Subject, "please pay your deposit") {
 		t.Fatalf("email: %+v", sent)
 	}
-	for _, want := range []string{"Hello Dee,", "Deposit:   £200", "Reference: 27SPAIN", "Clidive, sort code 00-00-00, account 12345678",
-		"places are not held while a deposit is outstanding", "The estimated cost of the trip is £350", BookingPolicyURL} {
+	for _, want := range []string{"Hello Dee,", "great to have you on board", "Dive manager: Ada Anchor", "please send the £200 deposit to the club account",
+		"Clidive, sort code 00-00-00, account 12345678\nRef: 27SPAIN", "places are not held while a deposit is outstanding",
+		"reply to this email to let Ada Anchor know", "The estimated cost of the trip is £350", DiveProgrammeURL,
+		// the standard information for accepted members
+		"If this is your first trip", "£3 per item per day, capped at £10 per day", "You remain fully liable for the cost until a replacement is found."} {
 		if !strings.Contains(sent[0].Text, want) {
 			t.Errorf("email text lacks %q:\n%s", want, sent[0].Text)
 		}
@@ -389,9 +392,58 @@ func TestPaymentDetails(t *testing.T) {
 	if w := e.do(t, "POST", path, e.fa.session("ada@example.org"), url.Values{"value": {"mine"}}); w.Code != 403 {
 		t.Errorf("a dive manager changing the bank details: %d", w.Code)
 	}
-	w := e.do(t, "POST", path, e.fa.session("tess@example.org"), url.Values{"value": {" Clidive\r\nSort code 11-11-11 "}})
-	if w.Code != 303 || e.fp.settings[programmes.SettingPaymentDetails] != "Clidive\nSort code 11-11-11" {
-		t.Errorf("save: %d %q", w.Code, e.fp.settings[programmes.SettingPaymentDetails])
+	tess := e.fa.session("tess@example.org")
+	// The page offers the standard information until the club writes its own.
+	if body := e.do(t, "GET", path, tess, nil).Body.String(); !strings.Contains(body, "If this is your first trip") || !strings.Contains(body, "sort code 00-00-00") {
+		t.Error("the page should show the payment details and the standard information")
+	}
+	w := e.do(t, "POST", path, tess, url.Values{"value": {" Clidive\r\nSort code 11-11-11 "}, "treasurer_email": {" Treasurer@Example.org "}, "notes": {DefaultAcceptedNotes}})
+	if w.Code != 303 || e.fp.settings[programmes.SettingPaymentDetails] != "Clidive\nSort code 11-11-11" ||
+		e.fp.settings[programmes.SettingTreasurerEmail] != "treasurer@example.org" || e.fp.settings[programmes.SettingAcceptedNotes] != "" {
+		t.Errorf("save: %d %q", w.Code, e.fp.settings)
+	}
+	for name, form := range map[string]url.Values{"address": {"treasurer_email": {"not an address"}}, "two addresses": {"treasurer_email": {"a@example.org, b@example.org"}},
+		"long": {"value": {strings.Repeat("x", 2001)}}} {
+		if w := e.do(t, "POST", path, tess, form); w.Code != 422 {
+			t.Errorf("bad %s: %d", name, w.Code)
+		}
+	}
+	if e.fp.settings[programmes.SettingTreasurerEmail] != "treasurer@example.org" {
+		t.Error("a refused save changed the settings")
+	}
+}
+
+// The acceptance email: the member's "I have paid" goes to the dive manager
+// and the Treasurer, and the club's own information replaces the standard.
+func TestAcceptanceEmailSettings(t *testing.T) {
+	e := newTripEnv(t)
+	ada := e.fa.session("ada@example.org")
+	e.fp.settings[programmes.SettingTreasurerEmail] = "treasurer@example.org"
+	e.fp.settings[programmes.SettingAcceptedNotes] = "Gas fills are **£12** now.\n\n- bring a torch\n<script>alert(1)</script>"
+	page := e.do(t, "POST", trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}}).Body.String()
+	for _, want := range []string{"Ada Anchor &lt;ada@example.org&gt; and treasurer@example.org", "let Ada Anchor and the Treasurer know", "Gas fills are **£12** now."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("confirmation page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "If this is your first trip") {
+		t.Error("the club's own information should replace the standard text")
+	}
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Dee Diver"}, "as": {"approved"}})
+	sent := e.fs.sent()
+	if len(sent) != 1 || sent[0].ReplyTo != "ada@example.org" || len(sent[0].ReplyToAlso) != 1 || sent[0].ReplyToAlso[0] != "treasurer@example.org" {
+		t.Fatalf("replies: %+v", sent)
+	}
+	if !strings.Contains(sent[0].HTML, "<strong>£12</strong>") || !strings.Contains(sent[0].HTML, "<li>bring a torch</li>") || strings.Contains(sent[0].HTML, "<script>") {
+		t.Errorf("the information in the HTML email: %s", sent[0].HTML)
+	}
+	// The other emails are answered by the dive manager alone.
+	e.confirm(t, trip+"/bookings/"+itoa(e.bookingOf(4).ID)+"/deposit", ada, url.Values{"paid_on": {"20/10/2026"}})
+	e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Eli Eel"}, "as": {"waitlist"}})
+	for _, m := range e.fs.sent()[1:] {
+		if len(m.ReplyToAlso) != 0 || strings.Contains(m.Text, "Gas fills") {
+			t.Errorf("%q should go back to the dive manager only, without the acceptance information", m.Subject)
+		}
 	}
 }
 

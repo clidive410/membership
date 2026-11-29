@@ -241,3 +241,20 @@ func TestSMTPTimeout(t *testing.T) {
 		t.Errorf("took %v", time.Since(start))
 	}
 }
+
+func TestReplyTo(t *testing.T) {
+	from := &mail.Address{Address: "membership@clidive.org"}
+	m := Message{To: "dee@example.org", Subject: "Trip", Text: "Hello", ReplyTo: "ada@example.org", ReplyToName: "Ada Anchor",
+		ReplyToAlso: []string{"treasurer@example.org"}}
+	raw, err := Build(from, m, time.Unix(0, 0))
+	if err != nil || !strings.Contains(string(raw), "Reply-To: \"Ada Anchor\" <ada@example.org>, <treasurer@example.org>\r\n") {
+		t.Fatalf("Reply-To header: %v\n%s", err, raw)
+	}
+	if raw, _ := Build(from, Message{To: "dee@example.org", Subject: "Trip", Text: "Hello"}, time.Unix(0, 0)); strings.Contains(string(raw), "Reply-To") {
+		t.Error("no Reply-To without an address")
+	}
+	m.ReplyToAlso = []string{"x@example.org\r\nBcc: evil@example.org"}
+	if _, err := Build(from, m, time.Unix(0, 0)); err == nil {
+		t.Error("a line break in a reply address must be refused")
+	}
+}

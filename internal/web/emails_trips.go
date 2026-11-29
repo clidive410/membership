@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html/template"
 	"strconv"
 	"strings"
 	"time"
@@ -10,8 +11,40 @@ import (
 	"github.com/clidive410/membership/internal/programmes"
 )
 
-// BookingPolicyURL is the club's Booking Policy, linked from the emails.
-const BookingPolicyURL = "https://www.clidive.org/wp-content/uploads/2025/08/Booking-Policy-General.pdf"
+// DiveProgrammeURL is the dive programme on the club website, which links
+// the Booking Policy at its top. The emails point there, not at the policy's
+// file, whose address changes with every revision.
+const DiveProgrammeURL = "https://www.clidive.org/diving/dive-programme/"
+
+// tripEmailSettings is what the committee sets for the trip emails
+// (/trips/payment-details).
+type tripEmailSettings struct {
+	PaymentDetails string // how to pay the club
+	TreasurerEmail string // also gets the member's reply to the acceptance email
+	Notes          string // general information at the end of the acceptance email; "" for DefaultAcceptedNotes
+}
+
+// DefaultAcceptedNotes is the general information at the end of the
+// acceptance email until the committee writes its own: what a new member
+// needs to know about dates, what the estimate leaves out, and commitment.
+// Markdown, like the programme texts.
+const DefaultAcceptedNotes = `If this is your first trip, here is some key information.
+
+The trip dates are the diving days; travel needs to happen either side of them. If you are not sure what that entails, please ask.
+
+The estimated trip cost is for diving and accommodation only, and is an estimate. There are additional costs which are too variable to include in it, such as:
+
+- Cylinder gas refills: expect £10 for a single cylinder of air. Nitrox and other gases cost more.
+- Club kit hire: £3 per item per day, capped at £10 per day.
+- Hiring kit on site: at the site's prices.
+- Transporting equipment in the club van: £7.50 each way for cylinders and weights and £7.50 each way for all other kit, so £15 each way if all your kit goes in the van.
+- Small incidentals such as water and snacks on the boat.
+- Food and eating out.
+- Travel: you need to organise your own travel, although there is often collaboration in the form of car shares or coordinated trains. There are spaces to travel in the club van too, particularly if you are able to tow the boat or drive the van. Passengers in the van pay £30 to £40 each way depending on distance. Please check these costs before confirming your place.
+
+All costs are exactly what they cost, or have been modelled as an average to account for repairs and replacement in the long term. The club does not take a premium or make a profit.
+
+Please only book on a trip if you fully intend to go. We understand that life events sometimes mean that plans have to change, but repeatedly pulling out of trips causes uncertainty and extra work for our volunteer dive managers, and may restrict the number of trips you can book in future. You remain fully liable for the cost until a replacement is found.`
 
 // tripApprovedEmail tells a member that the dive manager has accepted them
 // and how to pay the deposit that secures the place. tripDepositEmail
@@ -42,9 +75,12 @@ type tripEmailData struct {
 	// member is coming back from being accepted.
 	Position       int64
 	WasAccepted    bool
-	PaymentDetails string   // the club's bank details, "" when not set
-	Issues         []string // membership problems (Booking.MembershipIssues)
-	PolicyURL      string
+	PaymentDetails string        // the club's bank details, "" when not set
+	Issues         []string      // membership problems (Booking.MembershipIssues)
+	ProgrammeURL   string        // the dive programme page, which links the Booking Policy
+	Treasurer      bool          // replies also go to the Treasurer
+	Notes          string        // general information, as typed (Markdown)
+	NotesHTML      template.HTML // the same, rendered
 }
 
 // poundsText formats an amount as "£350" or "£45.50", "" when not set.
@@ -77,14 +113,23 @@ func tripDates(e *programmes.Event) string {
 // dive manager. For the wait list email, b is the booking as it is before
 // the move: its place will be the end of the list, and it says so if the
 // member is losing an accepted place.
-func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, paymentDetails string) (mail.Message, error) {
+func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, set tripEmailSettings) (mail.Message, error) {
 	e := &t.Event
 	first, _, _ := strings.Cut(strings.TrimSpace(b.MemberName), " ")
 	d := tripEmailData{
 		FirstName: first, Trip: tripName(e), Dates: tripDates(e), Manager: "The dive manager",
 		Deposit: poundsText(e.Deposit), Code: e.DepositCode, Cost: poundsText(e.Cost), CostNote: e.CostNote,
-		PaymentDetails: strings.TrimSpace(paymentDetails), Issues: b.MembershipIssues(e.LastDay()), PolicyURL: BookingPolicyURL,
+		PaymentDetails: strings.TrimSpace(set.PaymentDetails), Issues: b.MembershipIssues(e.LastDay()), ProgrammeURL: DiveProgrammeURL,
 		AlreadyPaid: b.Paid(),
+	}
+	if which == programmes.EmailApproved {
+		d.Notes = strings.TrimSpace(set.Notes)
+		if d.Notes == "" {
+			d.Notes = DefaultAcceptedNotes
+		}
+		d.NotesHTML = programmes.RenderMarkdown(d.Notes)
+		// The member's "I have paid" goes to the Treasurer as well.
+		d.Treasurer = set.TreasurerEmail != "" && e.OrganiserEmail != ""
 	}
 	if e.Deposit.Valid && e.Deposit.Pence == 0 {
 		d.Deposit = "" // a deposit of nothing is no deposit
@@ -113,6 +158,9 @@ func tripMessage(which string, t *programmes.Trip, b *programmes.Booking, paymen
 	msg.Subject = subject
 	if e.OrganiserEmail != "" {
 		msg.ReplyTo, msg.ReplyToName = e.OrganiserEmail, e.OrganiserName
+		if d.Treasurer {
+			msg.ReplyToAlso = []string{set.TreasurerEmail}
+		}
 	}
 	return msg, nil
 }

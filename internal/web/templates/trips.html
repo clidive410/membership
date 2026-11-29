@@ -1,5 +1,5 @@
 {{define "subtitle"}}<div class="page-subtitle">{{if .Data.All}}Every trip that is still to come.{{else}}The trips you are the dive manager of.{{end}}</div>{{end}}
-{{define "actions"}}{{if permit .P "trips.payment_details"}}<a class="btn btn-outline-secondary" href="{{url "/trips/payment-details"}}">{{icon "cash"}} Payment details</a>{{end}}{{end}}
+{{define "actions"}}{{if permit .P "trips.payment_details"}}<a class="btn btn-outline-secondary" href="{{url "/trips/payment-details"}}">{{icon "cash"}} Trip emails and payment details</a>{{end}}{{end}}
 {{define "content"}}{{$d := .Data}}
 {{if not .Shell}}<div class="me-header mb-3"><h1 class="page-title">Trips</h1><div class="text-secondary">The trips you are the dive manager of.</div></div>{{template "flash" .}}{{end}}
 <section class="card" aria-labelledby="trips-h">

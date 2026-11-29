@@ -285,7 +285,7 @@ var flashes = map[string]string{
 	"deposit-updated":       "Deposit date changed. No email was sent.",
 	"deposit-cleared":       "Deposit record removed. No email was sent.",
 	"email-sent":            "Email sent.",
-	"payment-details-saved": "Payment details saved. They are quoted in every new email that asks for a deposit.",
+	"payment-details-saved": "Saved. Every email sent to a member accepted from now on uses it.",
 	"prog-created":          "Programme created. It stays hidden until you release it.",
 	"prog-copied":           "Programme created with the previous year's events, moved to the same weekdays. Check the dates, organisers and deposit codes. It stays hidden until you release it.",
 	"prog-saved":            "Programme saved.",

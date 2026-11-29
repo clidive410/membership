@@ -506,11 +506,22 @@ asking for a place in the portal, which nothing does yet.
   undoing a deposit send nothing. If sending fails the change stays and the page says
   so. A member with no email address is accepted without an email, and the
   page says that too.
-- **Payment details** (`/trips/payment-details`, Treasurer, Diving Officer,
-  admin): the text quoted in the first email under the amount and
-  reference, for example the bank account. Until it is set, the email says
-  the dive manager will explain how to pay, and the confirmation page
-  warns.
+- **Trip emails and payment details** (`/trips/payment-details`,
+  Treasurer, Diving Officer, admin), all used by the acceptance email:
+  - the payment details, quoted under "please send the deposit to the club
+    account" with the trip's reference added as `Ref:` on the next line.
+    Until they are set, the email says the dive manager will explain how
+    to pay, and the confirmation page warns;
+  - the Treasurer's email address: the email asks the member to reply once
+    they have paid, and with an address here that reply goes to the dive
+    manager and the Treasurer (`Reply-To` both);
+  - the information for accepted members at the end of the email (what the
+    dates and the estimate mean, extra costs, commitment), Markdown, the
+    same for every trip. Until the club writes its own, a standard text
+    (`web.DefaultAcceptedNotes`) is used.
+  The emails point to the dive programme page for the Booking Policy
+  (`web.DiveProgrammeURL`), not to the policy's file, whose address changes
+  with each revision.
 
 Every change is in the audit log, against the member it concerns.
 

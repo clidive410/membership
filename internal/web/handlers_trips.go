@@ -16,6 +16,7 @@ import (
 
 	"github.com/clidive410/membership/internal/auth"
 	"github.com/clidive410/membership/internal/mail"
+	"github.com/clidive410/membership/internal/members"
 	"github.com/clidive410/membership/internal/programmes"
 )
 
@@ -276,7 +277,7 @@ type confirmData struct {
 // emailDigest identifies an email's recipient and words. The confirmation
 // page posts it back, so that what is sent is what was shown.
 func emailDigest(m mail.Message) string {
-	sum := sha256.Sum256([]byte(strings.Join([]string{m.To, m.ReplyTo, m.ReplyToName, m.Subject, m.Text, m.HTML}, "\x00")))
+	sum := sha256.Sum256([]byte(strings.Join(append([]string{m.To, m.ReplyTo, m.ReplyToName, m.Subject, m.Text, m.HTML}, m.ReplyToAlso...), "\x00")))
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -320,17 +321,28 @@ func (s *Server) sendBookingEmail(r *http.Request, t *programmes.Trip, b *progra
 	return ""
 }
 
+// tripEmailSettings loads what the committee has set for the trip emails.
+func (s *Server) tripEmailSettings(r *http.Request) (set tripEmailSettings, err error) {
+	for name, dst := range map[string]*string{programmes.SettingPaymentDetails: &set.PaymentDetails,
+		programmes.SettingTreasurerEmail: &set.TreasurerEmail, programmes.SettingAcceptedNotes: &set.Notes} {
+		if *dst, err = s.opt.Programmes.Setting(r.Context(), name); err != nil {
+			return set, err
+		}
+	}
+	return set, nil
+}
+
 // bookingMessage renders a booking email with the club's payment details.
 // warning is set when the email will lack something the member needs.
 func (s *Server) bookingMessage(r *http.Request, which string, t *programmes.Trip, b *programmes.Booking) (msg mail.Message, warning string, err error) {
-	details, err := s.opt.Programmes.Setting(r.Context(), programmes.SettingPaymentDetails)
+	set, err := s.tripEmailSettings(r)
 	if err != nil {
 		return msg, "", err
 	}
-	if which == programmes.EmailApproved && strings.TrimSpace(details) == "" && t.Deposit.Valid && t.Deposit.Pence > 0 {
+	if which == programmes.EmailApproved && strings.TrimSpace(set.PaymentDetails) == "" && t.Deposit.Valid && t.Deposit.Pence > 0 {
 		warning = "The club's payment details are not set, so this email cannot tell the member how to pay."
 	}
-	msg, err = tripMessage(which, t, b, details)
+	msg, err = tripMessage(which, t, b, set)
 	return msg, warning, err
 }
 
@@ -686,7 +698,9 @@ func (s *Server) handleBookingEmail(w http.ResponseWriter, r *http.Request) {
 // ---- Payment details ----
 
 type paymentDetailsData struct {
-	Value string
+	Set          tripEmailSettings
+	DefaultNotes string
+	Error        string
 }
 
 func (s *Server) handlePaymentDetails(w http.ResponseWriter, r *http.Request) {
@@ -694,12 +708,12 @@ func (s *Server) handlePaymentDetails(w http.ResponseWriter, r *http.Request) {
 		s.forbidden(w, r)
 		return
 	}
-	v, err := s.opt.Programmes.Setting(r.Context(), programmes.SettingPaymentDetails)
+	set, err := s.tripEmailSettings(r)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.render(w, r, http.StatusOK, "paymentdetails", "Payment details", paymentDetailsData{Value: v})
+	s.render(w, r, http.StatusOK, "paymentdetails", "Trip emails", paymentDetailsData{Set: set, DefaultNotes: DefaultAcceptedNotes})
 }
 
 func (s *Server) handlePaymentDetailsSave(w http.ResponseWriter, r *http.Request) {
@@ -708,14 +722,39 @@ func (s *Server) handlePaymentDetailsSave(w http.ResponseWriter, r *http.Request
 		s.forbidden(w, r)
 		return
 	}
-	v := cleanText(r.PostForm.Get("value"))
-	if len(v) > 2000 {
-		s.renderError(w, r, http.StatusUnprocessableEntity, "The text is too long.")
+	set := tripEmailSettings{PaymentDetails: cleanText(r.PostForm.Get("value")), TreasurerEmail: members.NormalizeEmail(r.PostForm.Get("treasurer_email")),
+		Notes: cleanText(r.PostForm.Get("notes"))}
+	msg := ""
+	switch {
+	case len(set.PaymentDetails) > 2000:
+		msg = "The payment details are too long."
+	case len(set.Notes) > 10000:
+		msg = "The information for accepted members is too long."
+	case set.TreasurerEmail != "" && (!members.LooksLikeEmail(set.TreasurerEmail) || len(set.TreasurerEmail) > 254):
+		msg = "The Treasurer's address does not look like an email address."
+	}
+	if msg != "" {
+		s.render(w, r, http.StatusUnprocessableEntity, "paymentdetails", "Trip emails", paymentDetailsData{Set: set, DefaultNotes: DefaultAcceptedNotes, Error: msg})
 		return
 	}
-	if err := s.opt.Programmes.SetSetting(r.Context(), p.Actor(), programmes.SettingPaymentDetails, v); err != nil {
+	// The standard text typed back unchanged is "no text of our own".
+	if set.Notes == DefaultAcceptedNotes {
+		set.Notes = ""
+	}
+	current, err := s.tripEmailSettings(r)
+	if err != nil {
 		s.serverError(w, r, err)
 		return
+	}
+	for _, f := range []struct{ name, old, new string }{{programmes.SettingPaymentDetails, current.PaymentDetails, set.PaymentDetails},
+		{programmes.SettingTreasurerEmail, current.TreasurerEmail, set.TreasurerEmail}, {programmes.SettingAcceptedNotes, current.Notes, set.Notes}} {
+		if f.old == f.new {
+			continue
+		}
+		if err := s.opt.Programmes.SetSetting(r.Context(), p.Actor(), f.name, f.new); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
 	}
 	http.Redirect(w, r, s.url("/trips/payment-details")+"?flash=payment-details-saved", http.StatusSeeOther)
 }
