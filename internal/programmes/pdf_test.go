@@ -100,7 +100,7 @@ func TestWritePDF(t *testing.T) {
 			t.Errorf("%q should be in both versions", s)
 		}
 	}
-	for _, s := range []string{"cara@example.org", "27SWANAGEA", "\xa3180 \\(\xa360\\)", "7 of 10", "Notes for members", `the policy \(https://example.org/policy\)`, "DRAFT"} {
+	for _, s := range []string{"cara@example.org", "27SWANAGEA", "\xa3180 \\(\xa360\\)", "(Spaces)", "(10)", "Notes for members", `the policy \(https://example.org/policy\)`, "DRAFT"} {
 		if !strings.Contains(mem, s) {
 			t.Errorf("the members' copy lacks %q", s)
 		}
@@ -110,6 +110,9 @@ func TestWritePDF(t *testing.T) {
 	}
 	if !bytes.Contains(members.Bytes(), []byte("/Subtype /Image")) || !bytes.Contains(public.Bytes(), []byte("/Subtype /Image")) {
 		t.Error("both versions carry the logo")
+	}
+	if strings.Contains(mem, "7 of 10") || strings.Contains(mem, "Spaces left") {
+		t.Error("the PDF has the spaces of a trip, not the spaces left")
 	}
 	if strings.Contains(mem, "**") || !strings.Contains(pub, "Public version") {
 		t.Error("Markdown markers must not be printed, and the public version says what it is")
