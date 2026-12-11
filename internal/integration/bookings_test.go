@@ -148,6 +148,14 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	if b, _ := store.Booking(ctx, bea.ID); b.WaitlistedAt.Valid {
 		t.Errorf("an accepted booking has no wait list date: %+v", b)
 	}
+
+	// Details: the dive manager's edit changes that field only.
+	if err := store.SetDetails(ctx, dm, ev.ID, "Meet at 8am."); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Event(ctx, ev.ID); err != nil || got.Details != "Meet at 8am." || got.Title != ev.Title || got.Spaces.Int64 != 3 {
+		t.Errorf("details: %+v %v", got, err)
+	}
 	if changed, err := store.SetBookingStatus(ctx, dm, ev.ID, dee.ID, programmes.StatusApproved, now); err != nil || !changed || order() != "Bea:a Cal:a Dee:a Eli:w1 " {
 		t.Fatalf("approve from the wait list: %v %v %q", changed, err, order())
 	}
