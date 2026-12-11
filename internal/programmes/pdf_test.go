@@ -54,15 +54,13 @@ func pdfText(t *testing.T, doc []byte) string {
 }
 
 func TestSitePreviewURL(t *testing.T) {
-	for page, want := range map[string]string{
-		"https://www.example.org/diving/dive-programme/": "https://www.example.org/diving/dive-programme/?programme=2027",
-		"https://www.example.org/?page_id=7":             "https://www.example.org/?page_id=7&programme=2027",
-		"":                                               "",
-		"javascript:alert(1)":                            "",
-		"/diving/dive-programme/":                        "",
+	for slug, want := range map[string]string{
+		"dive":     "https://www.clidive.org/diving/dive-programme/?programme=2027",
+		"training": "https://www.clidive.org/training/training-programme/?programme=2027",
+		"social":   "",
 	} {
-		if got := (&Kind{PageURL: page}).SitePreviewURL(2027); got != want {
-			t.Errorf("SitePreviewURL(%q) = %q, want %q", page, got, want)
+		if got := (&Kind{Slug: slug}).SitePreviewURL(2027); got != want {
+			t.Errorf("SitePreviewURL(%q) = %q, want %q", slug, got, want)
 		}
 	}
 }

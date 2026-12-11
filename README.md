@@ -387,8 +387,7 @@ schema, routes or API names a year or "dive":
   `27SPAIN`), without status notes or cancelled entries. The copy is
   never released.
 - **Another kind** is a row in `programme_kinds`: its labels ("Trip" or
-  "Course", "Dive manager" or "Contact"), `page_url` (the website page
-  that shows this kind of programme, empty for none) and the flags `uses_grade`,
+  "Course", "Dive manager" or "Contact") and the flags `uses_grade`,
   `uses_bookings`, `uses_deposit`, `uses_checks` that decide which form
   fields, columns and API fields exist. `dive` has all of them; `training`
   is seeded with none, a plain list of courses. Who may manage a kind is
@@ -418,11 +417,13 @@ to members and to the WordPress site alike. Release is either
 "Unpublish" withdraws it and clears the timer. "Preview" shows the
 programme as members and as the public will see it, before the release.
 
-**On the website** opens the kind's `page_url` with `?programme=<year>` in
-a new tab: the year on the website itself, in its own layout. Before the
+**On the website** opens the kind's page on the website with
+`?programme=<year>` in a new tab: the year on the website itself, in its own
+layout. The pages are listed by kind in the code (`sitePages` in
+`internal/programmes/model.go`). Before the
 release the website shows it only to the Diving Officer and admins, once
 they are signed in there; anyone else gets the page they would get without
-the parameter. The button is absent for a kind without a `page_url`.
+the parameter. The button is absent for a kind that is not listed.
 
 **PDF** downloads the programme as an A4 portrait document
 (`GET /admin/programmes/{kind}/{year}/programme.pdf`): the members' copy

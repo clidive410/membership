@@ -66,11 +66,11 @@ func duplicateKey(err error) bool {
 	return errors.As(err, &me) && me.Number == 1062
 }
 
-const kindCols = `slug, name, event_label, organiser_label, page_url, uses_grade, uses_bookings, uses_deposit, uses_checks`
+const kindCols = `slug, name, event_label, organiser_label, uses_grade, uses_bookings, uses_deposit, uses_checks`
 
 func scanKind(sc scanner) (Kind, error) {
 	var k Kind
-	err := sc.Scan(&k.Slug, &k.Name, &k.EventLabel, &k.OrganiserLabel, &k.PageURL, &k.UsesGrade, &k.UsesBookings, &k.UsesDeposit, &k.UsesChecks)
+	err := sc.Scan(&k.Slug, &k.Name, &k.EventLabel, &k.OrganiserLabel, &k.UsesGrade, &k.UsesBookings, &k.UsesDeposit, &k.UsesChecks)
 	return k, err
 }
 

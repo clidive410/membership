@@ -34,7 +34,7 @@ type fakeProgrammes struct {
 
 func newFakeProgrammes(fm *fakeMembers) *fakeProgrammes {
 	return &fakeProgrammes{fm: fm, next: 100, kinds: []programmes.Kind{
-		{Slug: "dive", Name: "Dive programme", EventLabel: "Trip", OrganiserLabel: "Dive manager", PageURL: "https://www.example.org/diving/dive-programme/", UsesGrade: true, UsesBookings: true, UsesDeposit: true, UsesChecks: true},
+		{Slug: "dive", Name: "Dive programme", EventLabel: "Trip", OrganiserLabel: "Dive manager", UsesGrade: true, UsesBookings: true, UsesDeposit: true, UsesChecks: true},
 		{Slug: "training", Name: "Training programme", EventLabel: "Course", OrganiserLabel: "Contact"},
 	}}
 }
@@ -921,7 +921,7 @@ func TestProgrammePDFAndSiteLink(t *testing.T) {
 	if w := e.do(t, "GET", "/admin/programmes/dive/2030/programme.pdf", dora, nil); w.Code != 404 {
 		t.Errorf("PDF of a year without a programme: %d", w.Code)
 	}
-	const site = `href="https://www.example.org/diving/dive-programme/?programme=2027" target="_blank" rel="noopener"`
+	const site = `href="https://www.clidive.org/diving/dive-programme/?programme=2027" target="_blank" rel="noopener"`
 	body := e.do(t, "GET", path, dora, nil).Body.String()
 	if !strings.Contains(body, site) || !strings.Contains(body, `href="`+path+`/programme.pdf"`) {
 		t.Error("the programme page lacks the website link or the PDF button")
@@ -931,11 +931,6 @@ func TestProgrammePDFAndSiteLink(t *testing.T) {
 	}
 	if body := e.do(t, "GET", path+"/preview?view=public", dora, nil).Body.String(); !strings.Contains(body, `href="`+path+`/programme.pdf?view=public"`) {
 		t.Error("the public preview lacks its PDF")
-	}
-	// A kind without a page on the website has no link.
-	e.fp.kinds[0].PageURL = ""
-	if body := e.do(t, "GET", path, dora, nil).Body.String(); strings.Contains(body, "On the website") {
-		t.Error("a kind without a website page shows the link")
 	}
 }
 
