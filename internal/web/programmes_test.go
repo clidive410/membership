@@ -824,11 +824,13 @@ func TestCancelledTripIsHidden(t *testing.T) {
 		t.Errorf("cancelled trip: api %v, preview %v, admin list %v", api, preview, list)
 	}
 	// The list offers to show the cancelled trip, and to hide it again.
-	if body := e.do(t, "GET", path, dora, nil).Body.String(); !strings.Contains(body, `href="`+path+`?cancelled=1">Show cancelled (1)</a>`) {
+	if body := e.do(t, "GET", path, dora, nil).Body.String(); !strings.Contains(body, `href="`+path+`" aria-current="true">On the programme (1)</a>`) ||
+		!strings.Contains(body, `href="`+path+`?cancelled=1">Including cancelled (2)</a>`) {
 		t.Error("the list does not offer to show the cancelled trip")
 	}
 	if body := withCancelled(); !strings.Contains(body, "Shakedown") || !strings.Contains(body, "cancelled, hidden") ||
-		!strings.Contains(body, "Wrecks and pinnacles") || !strings.Contains(body, `href="`+path+`">Hide cancelled</a>`) {
+		!strings.Contains(body, "Wrecks and pinnacles") || !strings.Contains(body, `href="`+path+`">On the programme (1)</a>`) ||
+		!strings.Contains(body, `href="`+path+`?cancelled=1" aria-current="true">Including cancelled (2)</a>`) {
 		t.Error("the list with the cancelled trips")
 	}
 	if api, preview, list := shown("Wrecks and pinnacles"); !api || !preview || !list {
@@ -840,7 +842,7 @@ func TestCancelledTripIsHidden(t *testing.T) {
 	if api, preview, list := shown("Wrecks and pinnacles"); api || preview || list {
 		t.Errorf("after cancelling: api %v, preview %v, admin list %v", api, preview, list)
 	}
-	if body := e.do(t, "GET", path, dora, nil).Body.String(); !strings.Contains(body, "every trip is cancelled") || !strings.Contains(body, "Show cancelled (2)") {
+	if body := e.do(t, "GET", path, dora, nil).Body.String(); !strings.Contains(body, "every trip is cancelled") || !strings.Contains(body, "Including cancelled (2)") {
 		t.Error("a list with only cancelled trips should say so and offer to show them")
 	}
 	if !strings.Contains(withCancelled(), "Wrecks and pinnacles") {

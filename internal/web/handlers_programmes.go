@@ -275,6 +275,7 @@ type programmeData struct {
 	Events    []programmes.Event // without the cancelled ones unless ShowCancelled
 	Active    int                // events not cancelled
 	Cancelled int                // cancelled events
+	Total     int                // Active + Cancelled
 	// ShowCancelled lists the cancelled events too (?cancelled=1). They
 	// are left out by default: they are off the programme.
 	ShowCancelled bool
@@ -296,6 +297,7 @@ func (s *Server) renderProgramme(w http.ResponseWriter, r *http.Request, status 
 			d.Active++
 		}
 	}
+	d.Total = len(events)
 	if !d.ShowCancelled {
 		events = slices.DeleteFunc(events, func(e programmes.Event) bool { return e.Cancelled() })
 	}
