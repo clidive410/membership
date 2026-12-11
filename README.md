@@ -429,7 +429,9 @@ the parameter. The button is absent for a kind that is not listed.
 (`GET /admin/programmes/{kind}/{year}/programme.pdf`): the members' copy
 from the programme page, and from the Preview page the view being looked
 at (`?view=public` for the public version, without spaces, costs, deposit
-codes, email addresses and the notes for members). Cancelled entries are
+codes, email addresses and the notes for members). The members' copy has each
+trip's number of spaces, not the spaces left, which a saved or printed copy
+would soon get wrong. Cancelled entries are
 left out, a programme that is not released is marked "DRAFT", the club's
 logo (`internal/programmes/clidive-logo.png`, made from the club's master
 artwork) is in the

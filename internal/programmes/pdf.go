@@ -18,7 +18,7 @@ type PDF struct {
 	Kind      *Kind
 	Programme *Programme
 	Events    []Event // in order; cancelled ones are left out
-	// Members adds what only members see: spaces left, costs, deposit
+	// Members adds what only members see: spaces, costs, deposit
 	// codes, the organisers' email addresses and the notes for members.
 	Members   bool
 	Draft     bool      // not released yet: the document says so
@@ -85,11 +85,13 @@ func (d *PDF) columns() []pdfColumn {
 		return cols
 	}
 	if k.UsesBookings {
-		cols = append(cols, pdfColumn{title: "Spaces left", width: 20, align: "R", text: func(e *Event) string {
+		// The spaces the trip has, not those left: a printed copy would
+		// soon be wrong about the bookings.
+		cols = append(cols, pdfColumn{title: "Spaces", width: 16, align: "R", text: func(e *Event) string {
 			if !e.Spaces.Valid {
 				return ""
 			}
-			return strconv.FormatInt(e.Availability().Left().Int64, 10) + " of " + strconv.FormatInt(e.Spaces.Int64, 10)
+			return strconv.FormatInt(e.Spaces.Int64, 10)
 		}})
 	}
 	cost := "Cost"
