@@ -798,8 +798,8 @@ func TestUKDates(t *testing.T) {
 }
 
 // A cancelled trip is taken off the programme: the API and the preview no
-// longer show it, the administration list still does, and restoring it
-// brings it back.
+// longer show it, the administration list shows it only when asked to
+// (?cancelled=1), and restoring it brings it back.
 func TestCancelledTripIsHidden(t *testing.T) {
 	e := newProgEnv(t)
 	e.fp.progs[0].PublishedAt = sql.NullTime{Time: fixedNow, Valid: true}
@@ -819,24 +819,41 @@ func TestCancelledTripIsHidden(t *testing.T) {
 			strings.Contains(e.do(t, "GET", path+"/preview?view=public", dora, nil).Body.String(), what)
 		return has(pub), pv, strings.Contains(e.do(t, "GET", path, dora, nil).Body.String(), what)
 	}
-	if api, preview, list := shown("Shakedown"); api || preview || !list {
+	withCancelled := func() string { return e.do(t, "GET", path+"?cancelled=1", dora, nil).Body.String() }
+	if api, preview, list := shown("Shakedown"); api || preview || list {
 		t.Errorf("cancelled trip: api %v, preview %v, admin list %v", api, preview, list)
+	}
+	// The list offers to show the cancelled trip, and to hide it again.
+	if body := e.do(t, "GET", path, dora, nil).Body.String(); !strings.Contains(body, `href="`+path+`?cancelled=1">Show cancelled (1)</a>`) {
+		t.Error("the list does not offer to show the cancelled trip")
+	}
+	if body := withCancelled(); !strings.Contains(body, "Shakedown") || !strings.Contains(body, "cancelled, hidden") ||
+		!strings.Contains(body, "Wrecks and pinnacles") || !strings.Contains(body, `href="`+path+`">Hide cancelled</a>`) {
+		t.Error("the list with the cancelled trips")
 	}
 	if api, preview, list := shown("Wrecks and pinnacles"); !api || !preview || !list {
 		t.Errorf("active trip: api %v, preview %v, admin list %v", api, preview, list)
 	}
-	if w := e.do(t, "POST", path+"/events/11/cancel", dora, url.Values{}); w.Code != 303 {
-		t.Fatalf("cancel: %d", w.Code)
+	if w := e.do(t, "POST", path+"/events/11/cancel", dora, url.Values{}); w.Code != 303 || w.Header().Get("Location") != path+"?flash=event-cancelled" {
+		t.Fatalf("cancel: %d %s", w.Code, w.Header().Get("Location"))
 	}
-	if api, preview, list := shown("Wrecks and pinnacles"); api || preview || !list {
+	if api, preview, list := shown("Wrecks and pinnacles"); api || preview || list {
 		t.Errorf("after cancelling: api %v, preview %v, admin list %v", api, preview, list)
+	}
+	if body := e.do(t, "GET", path, dora, nil).Body.String(); !strings.Contains(body, "every trip is cancelled") || !strings.Contains(body, "Show cancelled (2)") {
+		t.Error("a list with only cancelled trips should say so and offer to show them")
+	}
+	if !strings.Contains(withCancelled(), "Wrecks and pinnacles") {
+		t.Error("the cancelled trip is not in the list with the cancelled trips")
 	}
 	if _, pub := e.api(t, "/api/programmes/dive/2027", ""); len(pub.Events) != 0 {
 		t.Errorf("a programme with every trip cancelled should be empty, not missing: %+v", pub.Events)
 	}
-	e.do(t, "POST", path+"/events/12/restore", dora, url.Values{})
-	if api, preview, _ := shown("Shakedown"); !api || !preview {
-		t.Errorf("restored trip: api %v, preview %v", api, preview)
+	if w := e.do(t, "POST", path+"/events/12/restore", dora, url.Values{}); w.Header().Get("Location") != path+"?flash=event-restored#event-12" {
+		t.Errorf("restore goes to %s", w.Header().Get("Location"))
+	}
+	if api, preview, list := shown("Shakedown"); !api || !preview || !list {
+		t.Errorf("restored trip: api %v, preview %v, admin list %v", api, preview, list)
 	}
 }
 
