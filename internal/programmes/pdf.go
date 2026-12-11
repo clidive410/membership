@@ -39,7 +39,9 @@ type pdfColumn struct {
 	title string
 	width float64 // 0: takes what is left
 	align string  // "L" or "R"
+	bold  bool
 	text  func(e *Event) string
+	sub   func(e *Event) string // smaller grey text under it; nil for none
 }
 
 func pdfDate(t time.Time) string { return t.Format("Mon 2 Jan 2006") }
@@ -51,63 +53,64 @@ func pdfPounds(m members.Money) string {
 	return "£" + strings.TrimSuffix(m.String(), ".00")
 }
 
-// columns are the Preview page's, with the two dates in one.
+// columns are what fits across a portrait page: the location goes under the
+// title, and the organiser under the row (see organiser).
 func (d *PDF) columns() []pdfColumn {
 	k := d.Kind
-	what := k.EventLabel
-	if k.UsesGrade {
-		what = "Dive type"
-	}
 	cols := []pdfColumn{
-		{"Dates", 36, "L", func(e *Event) string {
+		{title: "Dates", width: 34, align: "L", text: func(e *Event) string {
 			if e.EndsOn.Valid {
 				return pdfDate(e.StartsOn) + "\nto " + pdfDate(e.EndsOn.Time)
 			}
 			return pdfDate(e.StartsOn)
 		}},
-		{"Location", 40, "L", func(e *Event) string { return e.Location }},
-		{what, 0, "L", func(e *Event) string { return e.Title }},
+		{title: k.EventLabel, align: "L", bold: true, text: func(e *Event) string { return e.Title }, sub: func(e *Event) string { return e.Location }},
 	}
 	if k.UsesGrade {
-		cols = append(cols, pdfColumn{"Grade", 14, "L", func(e *Event) string { return e.Grade }})
+		cols = append(cols, pdfColumn{title: "Grade", width: 13, align: "L", text: func(e *Event) string { return e.Grade }})
 	}
-	if d.Members {
-		if k.UsesBookings {
-			cols = append(cols, pdfColumn{"Spaces left", 21, "R", func(e *Event) string {
-				if !e.Spaces.Valid {
-					return ""
-				}
-				return strconv.FormatInt(e.Availability().Left().Int64, 10) + " of " + strconv.FormatInt(e.Spaces.Int64, 10)
-			}})
-		}
-		cost := "Cost"
-		if k.UsesDeposit {
-			cost = "Cost (deposit)"
-		}
-		cols = append(cols, pdfColumn{cost, 30, "R", func(e *Event) string {
-			s := pdfPounds(e.Cost)
-			if k.UsesDeposit && e.Deposit.Valid {
-				s += " (" + pdfPounds(e.Deposit) + ")"
+	if !d.Members {
+		return cols
+	}
+	if k.UsesBookings {
+		cols = append(cols, pdfColumn{title: "Spaces left", width: 20, align: "R", text: func(e *Event) string {
+			if !e.Spaces.Valid {
+				return ""
 			}
-			if e.CostNote != "" {
-				s = strings.TrimSpace(s + "\n" + e.CostNote)
-			}
-			return s
+			return strconv.FormatInt(e.Availability().Left().Int64, 10) + " of " + strconv.FormatInt(e.Spaces.Int64, 10)
 		}})
-		if k.UsesDeposit {
-			cols = append(cols, pdfColumn{"Deposit code", 30, "L", func(e *Event) string { return e.DepositCode }})
-		}
 	}
-	cols = append(cols, pdfColumn{k.OrganiserLabel, 50, "L", func(e *Event) string {
-		if d.Members && e.OrganiserEmail != "" {
-			return strings.TrimSpace(e.OrganiserName + "\n" + e.OrganiserEmail)
+	cost := "Cost"
+	if k.UsesDeposit {
+		cost = "Cost (deposit)"
+	}
+	cols = append(cols, pdfColumn{title: cost, width: 27, align: "R", text: func(e *Event) string {
+		s := pdfPounds(e.Cost)
+		if k.UsesDeposit && e.Deposit.Valid {
+			s += " (" + pdfPounds(e.Deposit) + ")"
 		}
-		return e.OrganiserName
-	}})
+		return s
+	}, sub: func(e *Event) string { return e.CostNote }})
+	if k.UsesDeposit {
+		cols = append(cols, pdfColumn{title: "Deposit code", width: 28, align: "L", text: func(e *Event) string { return e.DepositCode }})
+	}
 	return cols
 }
 
-// pdfWriter lays text out on A4 landscape pages, breaking pages itself so
+// organiser is the line under a row that names the event's organiser, with
+// the email address in the members' copy; "" when nobody is assigned.
+func (d *PDF) organiser(e *Event) string {
+	if e.OrganiserName == "" {
+		return ""
+	}
+	s := d.Kind.OrganiserLabel + ": " + e.OrganiserName
+	if d.Members && e.OrganiserEmail != "" {
+		s += " · " + e.OrganiserEmail
+	}
+	return s
+}
+
+// pdfWriter lays text out on A4 portrait pages, breaking pages itself so
 // that a table can repeat its header.
 type pdfWriter struct {
 	*fpdf.Fpdf
@@ -168,7 +171,7 @@ func (p *pdfWriter) block(text string, indent, size, lineH float64, grey int) {
 
 // WritePDF writes the programme as a PDF document.
 func WritePDF(w io.Writer, d PDF) error {
-	doc := fpdf.New("L", "mm", "A4", "")
+	doc := fpdf.New("P", "mm", "A4", "")
 	pageW, pageH := doc.GetPageSize()
 	p := &pdfWriter{Fpdf: doc, tr: doc.UnicodeTranslatorFromDescriptor(""), width: pageW - 2*pdfMargin, bottom: pageH - pdfMargin - 4}
 	p.SetMargins(pdfMargin, pdfMargin, pdfMargin)
@@ -193,8 +196,8 @@ func WritePDF(w io.Writer, d PDF) error {
 		p.SetFont("Helvetica", "", 7.5) // AddPage restores the font and colour after the footer
 		p.SetTextColor(110, 110, 110)
 		left := d.Programme.Title + " · " + audience + " · as of " + d.Generated.Format("2 Jan 2006 15:04")
-		p.CellFormat(p.width/2+40, 4, p.tr(left), "", 0, "L", false, 0, "")
-		p.CellFormat(p.width/2-40, 4, "Page "+strconv.Itoa(p.PageNo())+" of {nb}", "", 0, "R", false, 0, "")
+		p.CellFormat(p.width-30, 4, p.tr(left), "", 0, "L", false, 0, "")
+		p.CellFormat(30, 4, "Page "+strconv.Itoa(p.PageNo())+" of {nb}", "", 0, "R", false, 0, "")
 	})
 
 	p.AddPage()
@@ -248,42 +251,73 @@ func WritePDF(w io.Writer, d PDF) error {
 	for i := range d.Events {
 		e := &d.Events[i]
 		// The cells of the row, wrapped, and the row's height.
-		p.font("", pdfBody, 0)
-		cells := make([][]string, len(cols))
-		tallest := 1
+		type cell struct{ main, sub []string }
+		cells := make([]cell, len(cols))
+		height := pdfLine
 		for j, c := range cols {
-			cells[j] = p.lines(c.text(e), c.width)
-			tallest = max(tallest, len(cells[j]))
+			style := ""
+			if c.bold {
+				style = "B"
+			}
+			p.font(style, pdfBody, 0)
+			if t := c.text(e); t != "" {
+				cells[j].main = p.lines(t, c.width)
+			}
+			if c.sub != nil && c.sub(e) != "" {
+				p.font("", pdfSmall, 90)
+				cells[j].sub = p.lines(c.sub(e), c.width)
+			}
+			height = max(height, float64(len(cells[j].main))*pdfLine+float64(len(cells[j].sub))*pdfLineS)
 		}
-		under := strings.TrimSpace(e.StatusNote + "\n" + PlainText(e.Details))
+		// Under the row, from the column of the title: the status note, the
+		// organiser and the details, which so have the width a long text needs.
+		type under struct {
+			text  string
+			style string
+			grey  int
+		}
+		var unders []under
+		for _, u := range []under{{e.StatusNote, "B", 0}, {d.organiser(e), "", 0}, {PlainText(e.Details), "", 90}} {
+			if u.text != "" {
+				unders = append(unders, u)
+			}
+		}
 		keep := 0.0 // keep the row with the start of what is under it
-		if under != "" {
+		if len(unders) > 0 {
 			keep = 2 * pdfLineS
 		}
-		p.room(2*pdfRowGap + float64(tallest)*pdfLine + keep)
+		p.room(2*pdfRowGap + height + keep)
 		top := p.GetY() + pdfRowGap
 		x := pdfMargin
 		for j, c := range cols {
-			for n, l := range cells[j] {
-				p.SetXY(x, top+float64(n)*pdfLine)
+			y := top
+			style := ""
+			if c.bold {
+				style = "B"
+			}
+			p.font(style, pdfBody, 0)
+			for _, l := range cells[j].main {
+				p.SetXY(x, y)
 				p.CellFormat(c.width, pdfLine, l, "", 0, c.align, false, 0, "")
+				y += pdfLine
+			}
+			p.font("", pdfSmall, 90)
+			for _, l := range cells[j].sub {
+				p.SetXY(x, y)
+				p.CellFormat(c.width, pdfLineS, l, "", 0, c.align, false, 0, "")
+				y += pdfLineS
 			}
 			x += c.width
 		}
-		p.SetXY(pdfMargin, top+float64(tallest)*pdfLine)
-		// The status note and the details run under the row, from the
-		// column of the title, so that a long text has the width it needs.
-		indent := cols[0].width + cols[1].width
-		if e.StatusNote != "" {
-			p.font("B", pdfSmall, 0)
-			for _, l := range p.lines(e.StatusNote, p.width-indent) {
+		p.SetXY(pdfMargin, top+height)
+		indent := cols[0].width
+		for _, u := range unders {
+			p.font(u.style, pdfSmall, u.grey)
+			for _, l := range p.lines(u.text, p.width-indent) {
 				p.room(pdfLineS)
 				p.SetX(pdfMargin + indent)
 				p.CellFormat(p.width-indent, pdfLineS, l, "", 1, "L", false, 0, "")
 			}
-		}
-		if details := PlainText(e.Details); details != "" {
-			p.block(details, indent, pdfSmall, pdfLineS, 90)
 		}
 		p.SetY(p.GetY() + pdfRowGap)
 		rule()

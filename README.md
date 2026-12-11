@@ -424,7 +424,7 @@ release the website shows it only to the Diving Officer and admins, once
 they are signed in there; anyone else gets the page they would get without
 the parameter. The button is absent for a kind without a `page_url`.
 
-**PDF** downloads the programme as an A4 landscape document
+**PDF** downloads the programme as an A4 portrait document
 (`GET /admin/programmes/{kind}/{year}/programme.pdf`): the members' copy
 from the programme page, and from the Preview page the view being looked
 at (`?view=public` for the public version, without spaces, costs, deposit
