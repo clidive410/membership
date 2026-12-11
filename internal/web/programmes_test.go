@@ -329,7 +329,8 @@ func pounds(t *testing.T, s string) members.Money {
 func TestProgrammePermissions(t *testing.T) {
 	e := newProgEnv(t)
 	pages := []string{"/admin/programmes", "/admin/programmes/dive/2027", "/admin/programmes/dive/2027/preview",
-		"/admin/programmes/dive/2027/preview?view=public", "/admin/programmes/dive/2027/events/new", "/admin/programmes/dive/2027/events/11"}
+		"/admin/programmes/dive/2027/preview?view=public", "/admin/programmes/dive/2027/events/new", "/admin/programmes/dive/2027/events/11",
+		"/admin/programmes/dive/2027/programme.pdf"}
 	for who, want := range map[string]int{"ada@example.org": 403, "manager@example.org": 403, "dora@example.org": 200, "admin@example.org": 200} {
 		s := e.fa.session(who)
 		for _, path := range pages {
@@ -898,6 +899,38 @@ func TestProgrammeMarkdown(t *testing.T) {
 	public := e.do(t, "GET", "/admin/programmes/dive/2027/preview?view=public", dora, nil).Body.String()
 	if strings.Contains(public, "Booking Policy") || !strings.Contains(public, "<strong>2027</strong>") {
 		t.Error("public preview: intro rendered, no notes for members")
+	}
+}
+
+// The programme as a PDF (members' copy or public version), and the link to
+// the year on the website.
+func TestProgrammePDFAndSiteLink(t *testing.T) {
+	e := newProgEnv(t)
+	dora := e.fa.session("dora@example.org")
+	const path = "/admin/programmes/dive/2027"
+	w := e.do(t, "GET", path+"/programme.pdf", dora, nil)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/pdf" ||
+		w.Header().Get("Content-Disposition") != `attachment; filename="dive-programme-2027.pdf"` || !strings.HasPrefix(w.Body.String(), "%PDF-") {
+		t.Fatalf("members' PDF: %d %v", w.Code, w.Header())
+	}
+	pub := e.do(t, "GET", path+"/programme.pdf?view=public", dora, nil)
+	if pub.Code != 200 || pub.Header().Get("Content-Disposition") != `attachment; filename="dive-programme-2027-public.pdf"` ||
+		!strings.HasPrefix(pub.Body.String(), "%PDF-") || pub.Body.String() == w.Body.String() {
+		t.Errorf("public PDF: %d %v", pub.Code, pub.Header())
+	}
+	if w := e.do(t, "GET", "/admin/programmes/dive/2030/programme.pdf", dora, nil); w.Code != 404 {
+		t.Errorf("PDF of a year without a programme: %d", w.Code)
+	}
+	const site = `href="https://www.clidive.org/diving/dive-programme/?programme=2027" target="_blank" rel="noopener"`
+	body := e.do(t, "GET", path, dora, nil).Body.String()
+	if !strings.Contains(body, site) || !strings.Contains(body, `href="`+path+`/programme.pdf"`) {
+		t.Error("the programme page lacks the website link or the PDF button")
+	}
+	if body := e.do(t, "GET", path+"/preview", dora, nil).Body.String(); !strings.Contains(body, site) || !strings.Contains(body, `href="`+path+`/programme.pdf"`) {
+		t.Error("the members preview lacks the website link or its PDF")
+	}
+	if body := e.do(t, "GET", path+"/preview?view=public", dora, nil).Body.String(); !strings.Contains(body, `href="`+path+`/programme.pdf?view=public"`) {
+		t.Error("the public preview lacks its PDF")
 	}
 }
 

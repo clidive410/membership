@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -48,6 +49,23 @@ type Kind struct {
 	UsesBookings   bool // spaces, bookings and wait list
 	UsesDeposit    bool // deposit amount and deposit code
 	UsesChecks     bool // pre-trip checks and emergency contact list
+}
+
+// sitePages are the website pages that show a kind of programme, by slug.
+var sitePages = map[string]string{
+	"dive":     "https://www.clidive.org/diving/dive-programme/",
+	"training": "https://www.clidive.org/training/training-programme/",
+}
+
+// SitePreviewURL is the address of the website page showing the programme of
+// year, "" when the kind has no page there. The website shows a year that is
+// not released yet only to the people who may preview it there.
+func (k *Kind) SitePreviewURL(year int) string {
+	page, ok := sitePages[k.Slug]
+	if !ok {
+		return ""
+	}
+	return page + "?programme=" + strconv.Itoa(year)
 }
 
 // Programme is one kind's list of events for one year.

@@ -417,6 +417,30 @@ to members and to the WordPress site alike. Release is either
 "Unpublish" withdraws it and clears the timer. "Preview" shows the
 programme as members and as the public will see it, before the release.
 
+**On the website** opens the kind's page on the website with
+`?programme=<year>` in a new tab: the year on the website itself, in its own
+layout. The pages are listed by kind in the code (`sitePages` in
+`internal/programmes/model.go`). Before the
+release the website shows it only to the Diving Officer and admins, once
+they are signed in there; anyone else gets the page they would get without
+the parameter. The button is absent for a kind that is not listed.
+
+**PDF** downloads the programme as an A4 portrait document
+(`GET /admin/programmes/{kind}/{year}/programme.pdf`): the members' copy
+from the programme page, and from the Preview page the view being looked
+at (`?view=public` for the public version, without spaces, costs, deposit
+codes, email addresses and the notes for members). Cancelled entries are
+left out, a programme that is not released is marked "DRAFT", the club's
+logo (`internal/programmes/clidive-logo.png`, made from the club's master
+artwork) is in the
+top right corner of the first page, and the
+footer has the time it was made. The texts are printed without their
+Markdown markup (a link becomes "text (address)"). The document uses the
+standard PDF fonts, so it has no font files but only the characters of
+Windows-1252 (Western European letters, £, dashes, curly quotes): anything
+else, an emoji for instance, comes out as a dot. It is made with
+[`codeberg.org/go-pdf/fpdf`](https://codeberg.org/go-pdf/fpdf) (MIT).
+
 ### API for the website
 
 Read by the WordPress site, server to server. JSON, never cached

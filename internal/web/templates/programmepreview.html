@@ -1,7 +1,9 @@
 {{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/admin/programmes"}}">Programmes</a> › <a href="{{.Data.Path}}">{{.Data.P.Title}}</a></div>{{end}}
 {{define "heading"}}Preview: {{.Data.P.Title}}{{end}}
 {{define "subtitle"}}<div class="page-subtitle">{{template "progstate" .Data.State}}</div>{{end}}
-{{define "actions"}}<a class="btn btn-outline-secondary" href="{{.Data.Path}}">{{icon "arrow-left"}} Back to the programme</a>{{end}}
+{{define "actions"}}<a class="btn btn-outline-secondary" href="{{.Data.Path}}">{{icon "arrow-left"}} Back to the programme</a>
+{{with .Data.SiteURL}}<a class="btn btn-outline-secondary" href="{{.}}" target="_blank" rel="noopener" title="Opens this year's programme on the website. Until it is released, only the Diving Officer and admins see it there, once signed in on the website.">{{icon "external-link"}} On the website</a>{{end}}
+<a class="btn btn-outline-secondary" href="{{.Data.Path}}/programme.pdf{{if not .Data.Members}}?view=public{{end}}">{{icon "file-type-pdf"}} PDF of this view</a>{{end}}
 
 {{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}
 <div class="card">
