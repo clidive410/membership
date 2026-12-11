@@ -1,6 +1,8 @@
 package programmes
 
 import (
+	"bytes"
+	_ "embed" // the logo
 	"io"
 	"strconv"
 	"strings"
@@ -23,6 +25,12 @@ type PDF struct {
 	Generated time.Time // in club time, printed in the footer
 }
 
+// pdfLogo is the club's logo as the website's header shows it (210 by 70
+// pixels), printed in the top right corner of the first page.
+//
+//go:embed clidive-logo.png
+var pdfLogo []byte
+
 // Page geometry and type sizes, in millimetres and points.
 const (
 	pdfMargin   = 12.0
@@ -33,6 +41,8 @@ const (
 	pdfLineS    = 3.9 // line height of pdfSmall
 	pdfRowGap   = 1.6 // above and below the text of a table row
 	pdfFooterAt = 9.0 // from the bottom edge
+	pdfLogoW    = 36.0
+	pdfLogoH    = 12.0
 )
 
 type pdfColumn struct {
@@ -201,8 +211,15 @@ func WritePDF(w io.Writer, d PDF) error {
 	})
 
 	p.AddPage()
+	logo := fpdf.ImageOptions{ImageType: "PNG"}
+	p.RegisterImageOptionsReader("logo", logo, bytes.NewReader(pdfLogo))
+	p.ImageOptions("logo", pageW-pdfMargin-pdfLogoW, pdfMargin, pdfLogoW, pdfLogoH, false, logo, 0, "")
 	p.font("B", 18, 0)
-	p.CellFormat(p.width, 9, p.tr(d.Programme.Title), "", 1, "L", false, 0, "")
+	p.SetY(pdfMargin + (pdfLogoH-9)/2)
+	for _, l := range p.lines(d.Programme.Title, p.width-pdfLogoW-4) { // beside the logo
+		p.CellFormat(p.width-pdfLogoW-4, 9, l, "", 1, "L", false, 0, "")
+	}
+	p.SetY(max(p.GetY(), pdfMargin+pdfLogoH) + 2)
 	note := "Public version: without spaces, costs, deposit codes or email addresses."
 	if d.Members {
 		note = "Members' copy: it has costs, deposit codes and email addresses. Please keep it within the club."

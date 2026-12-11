@@ -39,15 +39,19 @@ func pdfFixture(t *testing.T, events int) PDF {
 	return d
 }
 
-// pdfText returns the content of a PDF's streams, inflated: the text of the
+// pdfText returns the content of a PDF's page streams, inflated: the text of the
 // pages is in there as it was written: in the code page of the core fonts,
 // with a backslash before each bracket.
 func pdfText(t *testing.T, doc []byte) string {
 	t.Helper()
 	var out bytes.Buffer
 	for _, m := range regexp.MustCompile(`(?s)[^d]stream\n(.*?)\nendstream`).FindAllSubmatch(doc, -1) {
-		if zr, err := zlib.NewReader(bytes.NewReader(m[1])); err == nil {
-			io.Copy(&out, zr) //nolint:errcheck // not every stream is deflated text
+		zr, err := zlib.NewReader(bytes.NewReader(m[1]))
+		if err != nil {
+			continue
+		}
+		if b, _ := io.ReadAll(zr); bytes.Contains(b, []byte(")Tj")) { // a page, not the logo's pixels
+			out.Write(b)
 		}
 	}
 	return out.String()
@@ -103,6 +107,9 @@ func TestWritePDF(t *testing.T) {
 		if strings.Contains(pub, s) {
 			t.Errorf("the public version has %q", s)
 		}
+	}
+	if !bytes.Contains(members.Bytes(), []byte("/Subtype /Image")) || !bytes.Contains(public.Bytes(), []byte("/Subtype /Image")) {
+		t.Error("both versions carry the logo")
 	}
 	if strings.Contains(mem, "**") || !strings.Contains(pub, "Public version") {
 		t.Error("Markdown markers must not be printed, and the public version says what it is")

@@ -430,7 +430,9 @@ the parameter. The button is absent for a kind that is not listed.
 from the programme page, and from the Preview page the view being looked
 at (`?view=public` for the public version, without spaces, costs, deposit
 codes, email addresses and the notes for members). Cancelled entries are
-left out, a programme that is not released is marked "DRAFT", and the
+left out, a programme that is not released is marked "DRAFT", the club's
+logo (the website header's, `internal/programmes/clidive-logo.png`) is in the
+top right corner of the first page, and the
 footer has the time it was made. The texts are printed without their
 Markdown markup (a link becomes "text (address)"). The document uses the
 standard PDF fonts, so it has no font files but only the characters of
