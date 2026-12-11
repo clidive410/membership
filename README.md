@@ -431,7 +431,8 @@ from the programme page, and from the Preview page the view being looked
 at (`?view=public` for the public version, without spaces, costs, deposit
 codes, email addresses and the notes for members). Cancelled entries are
 left out, a programme that is not released is marked "DRAFT", the club's
-logo (the website header's, `internal/programmes/clidive-logo.png`) is in the
+logo (`internal/programmes/clidive-logo.png`, made from the club's master
+artwork) is in the
 top right corner of the first page, and the
 footer has the time it was made. The texts are printed without their
 Markdown markup (a link becomes "text (address)"). The document uses the

@@ -25,8 +25,10 @@ type PDF struct {
 	Generated time.Time // in club time, printed in the footer
 }
 
-// pdfLogo is the club's logo as the website's header shows it (210 by 70
-// pixels), printed in the top right corner of the first page.
+// pdfLogo is the club's logo, black on its yellow as in the website's
+// header, printed in the top right corner of the first page. It is made
+// from the club's master artwork (clidive_black_master.jpg in
+// CLIDIVE-LOGOS.zip, 1038 by 354 pixels at 300 dpi), so it prints sharp.
 //
 //go:embed clidive-logo.png
 var pdfLogo []byte
@@ -42,7 +44,7 @@ const (
 	pdfRowGap   = 1.6 // above and below the text of a table row
 	pdfFooterAt = 9.0 // from the bottom edge
 	pdfLogoW    = 36.0
-	pdfLogoH    = 12.0
+	pdfLogoH    = pdfLogoW * 354 / 1038
 )
 
 type pdfColumn struct {
