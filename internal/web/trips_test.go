@@ -134,7 +134,7 @@ func TestDiveManagerEditsDetails(t *testing.T) {
 	ada, dora := e.fa.session("ada@example.org"), e.fa.session("dora@example.org")
 	if body := e.do(t, "GET", trip, ada, nil).Body.String(); !strings.Contains(body, `action="/trips/11/details"`) {
 		t.Fatal("the dive manager's trip page lacks the details form")
-	} else if !strings.Contains(body, "including people who are not members") {
+	} else if !strings.Contains(body, "including non-members") {
 		t.Error("the details form does not say that the text is public")
 	}
 	if body := e.do(t, "GET", trip, e.fa.session("tess@example.org"), nil).Body.String(); strings.Contains(body, `action="/trips/11/details"`) {
