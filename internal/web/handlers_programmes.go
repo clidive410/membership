@@ -270,11 +270,16 @@ type programmeData struct {
 	P         *programmes.Programme
 	Path      string // in-app path of this programme
 	State     programmeState
-	PublishAt string // "dd/mm/yyyy hh:mm", club time
-	Zone      string // name of the club time zone
-	Events    []programmes.Event
-	Active    int // events not cancelled
-	Errors    map[string]string
+	PublishAt string             // "dd/mm/yyyy hh:mm", club time
+	Zone      string             // name of the club time zone
+	Events    []programmes.Event // without the cancelled ones unless ShowCancelled
+	Active    int                // events not cancelled
+	Cancelled int                // cancelled events
+	Total     int                // Active + Cancelled
+	// ShowCancelled lists the cancelled events too (?cancelled=1). They
+	// are left out by default: they are off the programme.
+	ShowCancelled bool
+	Errors        map[string]string
 }
 
 func (s *Server) renderProgramme(w http.ResponseWriter, r *http.Request, status int, kind *programmes.Kind, p *programmes.Programme, publishAt string, errs map[string]string) {
@@ -284,12 +289,19 @@ func (s *Server) renderProgramme(w http.ResponseWriter, r *http.Request, status 
 		return
 	}
 	d := programmeData{Kind: kind, P: p, Path: s.url(programmePath(p)), State: s.stateOf(p), PublishAt: publishAt,
-		Zone: s.opt.Location.String(), Events: events, Errors: errs}
+		Zone: s.opt.Location.String(), ShowCancelled: r.URL.Query().Get("cancelled") == "1", Errors: errs}
 	for i := range events {
-		if !events[i].Cancelled() {
+		if events[i].Cancelled() {
+			d.Cancelled++
+		} else {
 			d.Active++
 		}
 	}
+	d.Total = len(events)
+	if !d.ShowCancelled {
+		events = slices.DeleteFunc(events, func(e programmes.Event) bool { return e.Cancelled() })
+	}
+	d.Events = events
 	s.render(w, r, status, "programme", p.Title, d)
 }
 
@@ -623,7 +635,7 @@ func (s *Server) handleEventUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderEvent(w, r, http.StatusUnprocessableEntity, kind, p, e, r.PostForm, errs)
 		return
 	}
-	http.Redirect(w, r, s.url(programmePath(p))+"?flash=event-saved#event-"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
+	http.Redirect(w, r, s.url(programmePath(p))+"?flash=event-saved"+inList(e), http.StatusSeeOther)
 }
 
 func (s *Server) handleEventCancel(w http.ResponseWriter, r *http.Request) {
@@ -636,9 +648,21 @@ func (s *Server) handleEventCancel(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	flash := "event-restored"
 	if cancel {
-		flash = "event-cancelled"
+		// The list leaves it out now, so there is no row to go to.
+		http.Redirect(w, r, s.url(programmePath(p))+"?flash=event-cancelled", http.StatusSeeOther)
+		return
 	}
-	http.Redirect(w, r, s.url(programmePath(p))+"?flash="+flash+"#event-"+strconv.FormatInt(e.ID, 10), http.StatusSeeOther)
+	e.CancelledAt = sql.NullTime{}
+	http.Redirect(w, r, s.url(programmePath(p))+"?flash=event-restored"+inList(e), http.StatusSeeOther)
+}
+
+// inList is the end of a programme page's address that goes to e's row:
+// a cancelled event is listed only with cancelled=1.
+func inList(e *programmes.Event) string {
+	q := ""
+	if e.Cancelled() {
+		q = "&cancelled=1"
+	}
+	return q + "#event-" + strconv.FormatInt(e.ID, 10)
 }

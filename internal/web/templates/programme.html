@@ -6,7 +6,10 @@
 {{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}{{$e := $d.Errors}}
 {{if $e}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>Please correct the highlighted fields.</div></div>{{end}}
 <section class="card mb-3" aria-labelledby="ev-h">
-  <div class="card-header"><h2 class="card-title" id="ev-h">{{$k.EventLabel}}s</h2><span class="card-actions text-secondary small">{{$d.Active}} on the programme</span></div>
+  <div class="card-header"><h2 class="card-title" id="ev-h">{{$k.EventLabel}}s</h2>{{if or $d.Cancelled $d.ShowCancelled}}<nav class="card-actions nav nav-segmented" aria-label="Which {{lower $k.EventLabel}}s to list">
+      <a class="nav-link{{if not $d.ShowCancelled}} active{{end}}" href="{{$d.Path}}"{{if not $d.ShowCancelled}} aria-current="true"{{end}}>On the programme ({{$d.Active}})</a>
+      <a class="nav-link{{if $d.ShowCancelled}} active{{end}}" href="{{$d.Path}}?cancelled=1"{{if $d.ShowCancelled}} aria-current="true"{{end}}>Including cancelled ({{$d.Total}})</a>
+    </nav>{{else}}<span class="card-actions text-secondary small">{{$d.Active}} on the programme</span>{{end}}</div>
   {{if $d.Events}}<div class="table-responsive"><table class="table table-vcenter card-table">
     <thead><tr><th scope="col">Dates</th><th scope="col">{{$k.EventLabel}}</th>{{if $k.UsesGrade}}<th scope="col">Grade</th>{{end}}
       {{if $k.UsesBookings}}<th scope="col" class="text-end">Spaces</th>{{end}}<th scope="col" class="text-end">Cost{{if $k.UsesDeposit}} (deposit){{end}}</th>
@@ -24,6 +27,7 @@
       <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{$d.Path}}/events/{{.ID}}">Edit</a></td>
     </tr>{{end}}</tbody>
   </table></div>
+  {{else if $d.Cancelled}}<div class="card-body text-secondary">Nothing on this programme: every {{lower $k.EventLabel}} is cancelled. <a href="{{$d.Path}}/events/new">Add a {{lower $k.EventLabel}}</a>.</div>
   {{else}}<div class="card-body text-secondary">Nothing on this programme yet. <a href="{{$d.Path}}/events/new">Add the first {{lower $k.EventLabel}}</a>.</div>{{end}}
 </section>
 

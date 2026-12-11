@@ -401,7 +401,8 @@ organiser, the **dive manager**: one current member, chosen by the Diving
 Officer. A dive manager is not a role. Deposit codes are unique; left
 empty on a new trip, one is made from the year and the location. A trip
 is cancelled, not deleted: it disappears from the programme (API, website
-and preview) and stays in the administration list, where it can be restored.
+and preview). The administration list leaves it out too, unless
+"Including cancelled" is chosen there (`?cancelled=1`), where it can be restored.
 Every change is in the audit log.
 
 ### Release
