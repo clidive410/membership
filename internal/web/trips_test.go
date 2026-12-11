@@ -82,13 +82,14 @@ func TestTripPermissions(t *testing.T) {
 		for path, form := range map[string]url.Values{
 			trip + "/bookings": {"member": {"Dee Diver"}, "as": {"waitlist"}},
 			trip + "/spaces":   {"spaces": {"9"}},
+			trip + "/details":  {"details": {"Hacked"}},
 		} {
 			if w := e.do(t, "POST", path, who, form); w.Code != 403 {
 				t.Errorf("POST %s: %d", path, w.Code)
 			}
 		}
 	}
-	if len(e.fp.bookings) != 0 || e.fp.event(11).Spaces.Int64 != 2 || len(e.fp.audit) != 0 {
+	if len(e.fp.bookings) != 0 || e.fp.event(11).Spaces.Int64 != 2 || e.fp.event(11).Details == "Hacked" || len(e.fp.audit) != 0 {
 		t.Fatalf("a refused request changed something: %v", e.fp.audit)
 	}
 	// Lists: the dive manager's own, everything for the roles, nothing to manage for Bob.
@@ -126,6 +127,42 @@ func TestTripPermissions(t *testing.T) {
 
 // Accepting a member emails them, so it asks first: the first post shows
 // the email and changes nothing, the confirmed post does both.
+// The dive manager edits the description of their own trip; the rest of the
+// programme stays with the Diving Officer.
+func TestDiveManagerEditsDetails(t *testing.T) {
+	e := newTripEnv(t)
+	ada, dora := e.fa.session("ada@example.org"), e.fa.session("dora@example.org")
+	if body := e.do(t, "GET", trip, ada, nil).Body.String(); !strings.Contains(body, `action="/trips/11/details"`) {
+		t.Fatal("the dive manager's trip page lacks the details form")
+	} else if !strings.Contains(body, "including non-members") {
+		t.Error("the details form does not say that the text is public")
+	}
+	if body := e.do(t, "GET", trip, e.fa.session("tess@example.org"), nil).Body.String(); strings.Contains(body, `action="/trips/11/details"`) {
+		t.Error("the Treasurer is offered the details form")
+	}
+	w := e.do(t, "POST", trip+"/details", ada, url.Values{"details": {"  Meet at **8am**.\r\nBring a DSMB.  "}})
+	if w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=trip-details" || e.fp.event(11).Details != "Meet at **8am**.\nBring a DSMB." {
+		t.Fatalf("save details: %d %q", w.Code, e.fp.event(11).Details)
+	}
+	if got := e.fp.audit[len(e.fp.audit)-1]; got != "ada@example.org "+programmes.ActionEventUpdate {
+		t.Errorf("audit = %q", got)
+	}
+	if body := e.do(t, "GET", trip, ada, nil).Body.String(); !strings.Contains(body, "Meet at **8am**.\nBring a DSMB.</textarea>") {
+		t.Error("the form does not show the saved details")
+	}
+	long := strings.Repeat("x", programmes.MaxDetailsLen+1)
+	if w := e.do(t, "POST", trip+"/details", ada, url.Values{"details": {long}}); w.Code != 422 || !strings.Contains(w.Body.String(), "too long") || !strings.Contains(w.Body.String(), long) {
+		t.Errorf("too long: %d", w.Code)
+	}
+	// The Diving Officer can step in; the programme form is still not the dive manager's.
+	if w := e.do(t, "POST", trip+"/details", dora, url.Values{"details": {""}}); w.Code != 303 || e.fp.event(11).Details != "" {
+		t.Errorf("the Diving Officer clears the details: %d", w.Code)
+	}
+	if w := e.do(t, "GET", "/admin/programmes/dive/2027/events/11", ada, nil); w.Code != 403 {
+		t.Errorf("the dive manager opens the programme form: %d", w.Code)
+	}
+}
+
 func TestAcceptConfirmsTheEmail(t *testing.T) {
 	e := newTripEnv(t)
 	ada := e.fa.session("ada@example.org")

@@ -46,6 +46,7 @@ func (s *Server) tripRoutes(r *mux.Router) {
 	page("POST", "/trips/payment-details", s.handlePaymentDetailsSave)
 	page("GET", trip, s.handleTripShow)
 	page("POST", trip+"/spaces", s.handleTripSpaces)
+	page("POST", trip+"/details", s.handleTripDetails)
 	page("POST", trip+"/bookings", s.handleBookingAdd)
 	page("POST", booking+"/status", s.handleBookingStatus)
 	page("POST", booking+"/move", s.handleBookingMove)
@@ -55,7 +56,7 @@ func (s *Server) tripRoutes(r *mux.Router) {
 
 // tripAccess is what the viewer may do on one trip.
 type tripAccess struct {
-	Run      bool // the dive manager's rights: bookings, wait list, spaces, emails
+	Run      bool // the dive manager's rights: bookings, wait list, spaces, details, emails
 	Deposits bool // record deposits
 }
 
@@ -257,6 +258,29 @@ func (s *Server) handleTripSpaces(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.tripRedirect(w, r, t, "trip-spaces")
 	}
+}
+
+// handleTripDetails saves the trip's details text, the one field of the
+// programme that its dive manager may edit; the rest is the Diving Officer's.
+func (s *Server) handleTripDetails(w http.ResponseWriter, r *http.Request) {
+	t, kind, acc, ok := s.loadTrip(w, r)
+	if !ok {
+		return
+	}
+	if !acc.Run {
+		s.forbidden(w, r)
+		return
+	}
+	details := cleanText(r.PostForm.Get("details"))
+	if len(details) > programmes.MaxDetailsLen {
+		s.renderTrip(w, r, http.StatusUnprocessableEntity, t, kind, acc, r.PostForm, "The details are too long.")
+		return
+	}
+	if err := s.opt.Programmes.SetDetails(r.Context(), principalFrom(r.Context()).Actor(), t.ID, details); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.tripRedirect(w, r, t, "trip-details")
 }
 
 // ---- Confirming an email ----

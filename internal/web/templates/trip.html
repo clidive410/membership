@@ -52,6 +52,20 @@
   </div>{{end}}
 </div>
 
+{{if $run}}
+<section class="card mb-3" aria-labelledby="det-h">
+  <div class="card-header"><h2 class="card-title" id="det-h">Details</h2></div>
+  <form class="card-body" method="post" action="{{$d.Path}}/details">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <label class="form-label" for="details">The description of this trip on the programme</label>
+    <p class="small mb-2" id="details-public">{{icon "info-circle"}} <strong>Public:</strong> the website shows this text to everyone, including non-members.</p>
+    <textarea class="form-control mb-2" id="details" name="details" rows="4" aria-describedby="details-public details-hint">{{if $d.Form.Has "details"}}{{$d.Form.Get "details"}}{{else}}{{$t.Details}}{{end}}</textarea>
+    <small class="form-hint mb-2" id="details-hint">Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://…)</code>, lines starting with <code>-</code> for a list. A web address on its own becomes a link. HTML tags are not shown.</small>
+    <button type="submit" class="btn btn-outline-primary">{{icon "device-floppy"}} Save</button>
+  </form>
+</section>
+{{end}}
+
 {{if and $run (not $t.Cancelled)}}
 <section class="card mb-3" aria-labelledby="add-h">
   <div class="card-header"><h2 class="card-title" id="add-h">{{icon "user-plus"}} Add a member</h2></div>

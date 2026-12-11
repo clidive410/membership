@@ -158,6 +158,9 @@ func (e *Event) Normalize(k *Kind) {
 	}
 }
 
+// MaxDetailsLen is the longest an event's details text may be, in bytes.
+const MaxDetailsLen = 10000
+
 var depositCodeRE = regexp.MustCompile(`^[A-Z0-9]{3,20}$`)
 
 // Validate checks a normalized event against its kind and the programme's
@@ -183,7 +186,7 @@ func (e *Event) Validate(k *Kind, year int) map[string]string {
 			errs[field] = "This is too long."
 		}
 	}
-	if len(e.Details) > 10000 {
+	if len(e.Details) > MaxDetailsLen {
 		errs["details"] = "This is too long."
 	}
 	if k.UsesGrade && e.Grade != "" && !slices.Contains(Grades, e.Grade) {

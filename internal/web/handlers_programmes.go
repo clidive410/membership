@@ -45,6 +45,7 @@ type ProgrammeStore interface {
 	MoveWaitlist(ctx context.Context, a members.Actor, eventID, bookingID int64, up bool) error
 	SetDeposit(ctx context.Context, a members.Actor, bookingID int64, paidOn sql.NullTime, now time.Time) (bool, error)
 	SetSpaces(ctx context.Context, a members.Actor, eventID int64, spaces sql.NullInt64) error
+	SetDetails(ctx context.Context, a members.Actor, eventID int64, details string) error
 	MemberBookings(ctx context.Context, memberID int64, from, now time.Time) ([]programmes.MemberBooking, error)
 	MarkEmailed(ctx context.Context, bookingID int64, which string, now time.Time) error
 	Setting(ctx context.Context, name string) (string, error)

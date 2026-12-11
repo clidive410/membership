@@ -446,6 +446,24 @@ func (s *Store) SetSpaces(ctx context.Context, a members.Actor, eventID int64, s
 	})
 }
 
+// SetDetails changes an event's details text, the one programme field its
+// organiser may edit. The caller validates the length (MaxDetailsLen).
+func (s *Store) SetDetails(ctx context.Context, a members.Actor, eventID int64, details string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		e, err := lockEvent(ctx, tx, eventID)
+		if err != nil {
+			return err
+		}
+		if e.Details == details {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE programme_events SET details = ? WHERE id = ?`, details, eventID); err != nil {
+			return err
+		}
+		return audit(ctx, tx, a, ActionEventUpdate, entityEvent, eventID, members.Changes{"details": {e.Details, details}})
+	})
+}
+
 // Trip is an event with what a list of trips needs from its programme.
 type Trip struct {
 	Event

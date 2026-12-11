@@ -1158,6 +1158,18 @@ func (f *fakeProgrammes) SetSpaces(_ context.Context, a members.Actor, eventID i
 	return nil
 }
 
+func (f *fakeProgrammes) SetDetails(_ context.Context, a members.Actor, eventID int64, details string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	e := f.event(eventID)
+	if e.Details == details {
+		return nil // unchanged: nothing written, as in the store
+	}
+	e.Details = details
+	f.log(a, programmes.ActionEventUpdate)
+	return nil
+}
+
 func (f *fakeProgrammes) MemberBookings(_ context.Context, memberID int64, from, now time.Time) ([]programmes.MemberBooking, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

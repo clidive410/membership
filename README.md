@@ -472,7 +472,7 @@ in the portal.
 
 | Who | Where | Can |
 |-----|-------|-----|
-| The trip's dive manager (any member, no role) | "Trips you are the dive manager of" on `/me`, `/trips`, `/trips/{id}` | Add members as accepted or to the wait list, accept from the wait list, move back, cancel, reorder the wait list, change the number of spaces, record deposits, resend emails. Sees the members' email addresses and a warning when a Clidive or BSAC membership ends before the trip does. |
+| The trip's dive manager (any member, no role) | "Trips you are the dive manager of" on `/me`, `/trips`, `/trips/{id}` | Add members as accepted or to the wait list, accept from the wait list, move back, cancel, reorder the wait list, change the number of spaces, edit the trip's details text (the description shown on the programme; the other programme fields stay with the Diving Officer), record deposits, resend emails. Sees the members' email addresses and a warning when a Clidive or BSAC membership ends before the trip does. |
 | Diving Officer, admin | "Trips" in the sidebar | The same on every trip (`auth.Principal.CanRunEvent`). |
 | `treasurer` | "Trips" in the sidebar | See every trip's bookings with the members' names and email addresses (to chase a wrong or missing payment) and their deposits; record or undo deposits, resend the "deposit received" email, edit the payment details. No accepting or cancelling, no membership warnings, no member records. Granted with the "Treasurer" checkbox in Portal access. |
 | A member | "My trips" on `/me` | See their own places (wait list number, awaiting deposit with the amount and reference, or confirmed), once the programme is released. |
