@@ -163,6 +163,11 @@ a:focus-visible, button:focus-visible, .btn:focus-visible, .form-control:focus-v
   .table-wrap { overflow: visible; }
   .list-table-fixed { table-layout: fixed; width: 100%; }
 }
+/* Screen-reader-only text (.visually-hidden) is absolutely positioned. Inside
+   a table that scrolls sideways it must be positioned against the scroller,
+   or it lies outside it and makes the whole page as wide as the table: a
+   phone then shows the page zoomed out with a blank strip beside it. */
+.table-responsive, .table-wrap { position: relative; }
 .list-table-fixed .col-id { width: 3.75rem; }
 .list-table-fixed .col-first { width: 9%; }
 .list-table-fixed .col-last { width: 12%; }
