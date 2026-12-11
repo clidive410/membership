@@ -11,8 +11,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -44,10 +46,28 @@ type Kind struct {
 	Name           string // "Dive programme"
 	EventLabel     string // "Trip"
 	OrganiserLabel string // "Dive manager"
-	UsesGrade      bool
-	UsesBookings   bool // spaces, bookings and wait list
-	UsesDeposit    bool // deposit amount and deposit code
-	UsesChecks     bool // pre-trip checks and emergency contact list
+	// PageURL is the website page that shows this kind of programme, ""
+	// when there is none. With ?programme=<year> it shows that year (see
+	// SitePreviewURL).
+	PageURL      string
+	UsesGrade    bool
+	UsesBookings bool // spaces, bookings and wait list
+	UsesDeposit  bool // deposit amount and deposit code
+	UsesChecks   bool // pre-trip checks and emergency contact list
+}
+
+// SitePreviewURL is the address of the website page showing the programme of
+// year, "" when the kind has no page. The website shows a year that is not
+// released yet only to the people who may preview it there.
+func (k *Kind) SitePreviewURL(year int) string {
+	u, err := url.Parse(k.PageURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	q := u.Query()
+	q.Set("programme", strconv.Itoa(year))
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // Programme is one kind's list of events for one year.

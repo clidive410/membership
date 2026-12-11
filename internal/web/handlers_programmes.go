@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -103,6 +104,7 @@ func (s *Server) programmeRoutes(r *mux.Router, route func(method, path string, 
 	route("POST", one, v, s.handleProgrammeUpdate)
 	route("POST", one+"/release", v, s.handleProgrammeRelease)
 	route("GET", one+"/preview", v, s.handleProgrammePreview)
+	route("GET", one+"/programme.pdf", v, s.handleProgrammePDF)
 	route("GET", one+"/events/new", v, s.handleEventNew)
 	route("POST", one+"/events", v, s.handleEventCreate)
 	route("GET", one+"/events/{id:[0-9]+}", v, s.handleEventEdit)
@@ -270,6 +272,7 @@ type programmeData struct {
 	Kind      *programmes.Kind
 	P         *programmes.Programme
 	Path      string // in-app path of this programme
+	SiteURL   string // this year on the website, "" when the kind has no page there
 	State     programmeState
 	PublishAt string             // "dd/mm/yyyy hh:mm", club time
 	Zone      string             // name of the club time zone
@@ -289,7 +292,7 @@ func (s *Server) renderProgramme(w http.ResponseWriter, r *http.Request, status 
 		s.serverError(w, r, err)
 		return
 	}
-	d := programmeData{Kind: kind, P: p, Path: s.url(programmePath(p)), State: s.stateOf(p), PublishAt: publishAt,
+	d := programmeData{Kind: kind, P: p, Path: s.url(programmePath(p)), SiteURL: kind.SitePreviewURL(p.Year), State: s.stateOf(p), PublishAt: publishAt,
 		Zone: s.opt.Location.String(), ShowCancelled: r.URL.Query().Get("cancelled") == "1", Errors: errs}
 	for i := range events {
 		if events[i].Cancelled() {
@@ -386,6 +389,7 @@ type previewData struct {
 	Kind    *programmes.Kind
 	P       *programmes.Programme
 	Path    string
+	SiteURL string // this year on the website, "" when the kind has no page there
 	State   programmeState
 	Members bool // the members view; false: what the public sees
 	Events  []programmes.Event
@@ -406,7 +410,39 @@ func (s *Server) handleProgrammePreview(w http.ResponseWriter, r *http.Request) 
 	// Like the website, the preview leaves out cancelled events.
 	events = slices.DeleteFunc(events, func(e programmes.Event) bool { return e.Cancelled() })
 	s.render(w, r, http.StatusOK, "programmepreview", p.Title, previewData{Kind: kind, P: p, Path: s.url(programmePath(p)),
-		State: s.stateOf(p), Members: r.URL.Query().Get("view") != "public", Events: events})
+		SiteURL: kind.SitePreviewURL(p.Year), State: s.stateOf(p), Members: r.URL.Query().Get("view") != "public", Events: events})
+}
+
+// handleProgrammePDF downloads the programme as a PDF document: what the
+// preview shows, ?view=public for the public version, otherwise the
+// members' copy. A programme that is not released yet is marked as a draft.
+func (s *Server) handleProgrammePDF(w http.ResponseWriter, r *http.Request) {
+	kind, p, ok := s.loadProgramme(w, r)
+	if !ok {
+		return
+	}
+	events, err := s.opt.Programmes.Events(r.Context(), p.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	events = slices.DeleteFunc(events, func(e programmes.Event) bool { return e.Cancelled() })
+	members := r.URL.Query().Get("view") != "public"
+	now := s.opt.Now()
+	var buf bytes.Buffer
+	if err := programmes.WritePDF(&buf, programmes.PDF{Kind: kind, Programme: p, Events: events, Members: members,
+		Draft: !p.Released(now), Generated: now.In(s.opt.Location)}); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	name := kind.Slug + "-programme-" + strconv.Itoa(p.Year)
+	if !members {
+		name += "-public"
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.pdf"`)
+	w.Header().Set("Cache-Control", "no-store")
+	buf.WriteTo(w)
 }
 
 // ---- Events ----

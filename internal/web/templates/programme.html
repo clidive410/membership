@@ -1,6 +1,8 @@
 {{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/admin/programmes"}}">Programmes</a></div>{{end}}
 {{define "subtitle"}}<div class="page-subtitle">{{template "progstate" .Data.State}}</div>{{end}}
 {{define "actions"}}<a class="btn btn-outline-secondary" href="{{.Data.Path}}/preview">{{icon "search"}} Preview</a>
+{{with .Data.SiteURL}}<a class="btn btn-outline-secondary" href="{{.}}" target="_blank" rel="noopener" title="Opens this year's programme on the website. Until it is released, only the Diving Officer and admins see it there, once signed in on the website.">{{icon "external-link"}} On the website</a>{{end}}
+<a class="btn btn-outline-secondary" href="{{.Data.Path}}/programme.pdf" title="Download the members' copy as a PDF. The public version is on the Preview page.">{{icon "file-type-pdf"}} PDF</a>
 <a class="btn btn-primary" href="{{.Data.Path}}/events/new">{{icon "plus"}} Add {{lower .Data.Kind.EventLabel}}</a>{{end}}
 
 {{define "content"}}{{$d := .Data}}{{$k := $d.Kind}}{{$e := $d.Errors}}
