@@ -72,9 +72,9 @@
 <section class="card mb-3" aria-labelledby="res-h">
   <div class="card-header"><h2 class="card-title" id="res-h">{{$d.Kind.OrganiserLabel}} resources</h2></div>
   <div class="card-body"><div class="row g-3">
-    {{range .}}<div class="col-md-4"><a href="{{.URL}}" target="_blank" rel="noopener">{{icon "external-link"}} {{.Title}}</a><div class="small text-secondary">{{.About}}</div></div>{{end}}
+    {{range .}}<div class="col-md-4"><a href="{{.SignInURL}}" target="_blank" rel="noopener">{{icon "external-link"}} {{.Title}}</a><div class="small text-secondary">{{.About}}</div></div>{{end}}
   </div>
-  <small class="form-hint mt-3">These pages are on the website, for members: sign in there to read them.</small></div>
+  <small class="form-hint mt-3">These pages are on the website, for members. The links sign you in there with your portal account if you are not signed in yet.</small></div>
 </section>
 {{end}}{{end}}
 

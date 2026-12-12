@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -75,9 +76,22 @@ type Guide struct {
 	About string // what it is for, in a line
 }
 
+// siteSignIn is the website's sign-in page. With ?redirect_to=<a page of the
+// website> it sends a visitor who is signed in there straight to that page,
+// and anyone else through the portal's sign-in first, which is silent for
+// someone already signed in to the portal.
+const siteSignIn = "https://www.clidive.org/login/"
+
+// SignInURL is the address that opens the guide for a reader who is not
+// signed in on the website yet: through the website's sign-in, then on to
+// the page.
+func (g Guide) SignInURL() string {
+	return siteSignIn + "?redirect_to=" + url.QueryEscape(g.URL)
+}
+
 // organiserGuides are the website pages for the organisers of a kind's
 // events, by slug, the one to read first at the top. They are members'
-// pages: the reader has to be signed in on the website.
+// pages, so they are linked through SignInURL.
 var organiserGuides = map[string][]Guide{
 	"dive": {
 		{"Planning Dive Trips", "https://www.clidive.org/diving/dm-support/planning-dive-trips/",

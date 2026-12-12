@@ -213,8 +213,10 @@ func TestDiveManagerResources(t *testing.T) {
 	for who, want := range map[string]bool{"ada@example.org": true, "dora@example.org": true, "admin@example.org": true, "tess@example.org": false} {
 		body := e.do(t, "GET", trip, e.fa.session(who), nil).Body.String()
 		has := strings.Contains(body, "Dive manager resources") &&
-			strings.Contains(body, `href="https://www.clidive.org/diving/dm-support/planning-dive-trips/" target="_blank" rel="noopener"`) &&
-			strings.Contains(body, `href="https://www.clidive.org/diving/dm-support/"`) && strings.Contains(body, "Booking Policy")
+			// Each link goes through the website's sign-in, which passes on to the page.
+			strings.Contains(body, `href="https://www.clidive.org/login/?redirect_to=https%3A%2F%2Fwww.clidive.org%2Fdiving%2Fdm-support%2Fplanning-dive-trips%2F" target="_blank" rel="noopener"`) &&
+			strings.Contains(body, `href="https://www.clidive.org/login/?redirect_to=https%3A%2F%2Fwww.clidive.org%2Fdiving%2Fdm-support%2F"`) &&
+			strings.Contains(body, `href="https://www.clidive.org/login/?redirect_to=https%3A%2F%2Fwww.clidive.org%2Fdiving%2Fdive-programme%2F"`) && strings.Contains(body, "Booking Policy")
 		if has != want {
 			t.Errorf("%s: resources shown = %v, want %v", who, has, want)
 		}
