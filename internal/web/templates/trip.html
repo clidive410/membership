@@ -25,18 +25,20 @@
   <h1 class="page-title">{{tripName $t.Event}}</h1><div class="text-secondary">{{tripDates $t.Event}}{{with $t.Grade}} · {{.}}{{end}}</div></div>{{template "flash" .}}{{end}}
 {{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
 {{if $t.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This trip is cancelled.</div></div>{{end}}
-{{with $d.Gap}}{{$full := $t.Availability.Full}}<div class="alert alert-warning" role="status" id="organiser-gap"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>
-  <h2 class="alert-title h4 mb-1">{{if .Self}}You are not on this trip{{else}}The {{lower $d.Kind.OrganiserLabel}}, {{.Name}}, is not on this trip{{end}}</h2>
-  <div class="text-body">{{if .Self}}Being its {{lower $d.Kind.OrganiserLabel}} does not take a space for you: you are added like any other member.{{else}}Being its {{lower $d.Kind.OrganiserLabel}} does not take a space: they are added like any other member.{{end}}
-    {{if and .CanAdd $full}} The trip is full, so {{if .Self}}you{{else}}they{{end}} can only join the wait list until the number of spaces is raised.{{end}}
-    {{if not .CanAdd}} {{.Name}} is not a current member, so cannot be added.{{end}}</div>
-  {{if .CanAdd}}<form method="post" action="{{$d.Path}}/bookings" class="mt-2">
-    <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="member_id" value="{{.MemberID}}"><input type="hidden" name="note" value="{{$d.Kind.OrganiserLabel}}">
-    {{if $full}}<button type="submit" name="as" value="waitlist" class="btn btn-outline-secondary">{{icon "user-plus"}} {{if .Self}}Add myself{{else}}Add {{.Name}}{{end}} to the wait list…</button>
-    {{else}}<button type="submit" name="as" value="approved" class="btn btn-primary">{{icon "user-plus"}} {{if .Self}}Add myself{{else}}Add {{.Name}}{{end}}…</button>{{end}}
-    <small class="form-hint mt-2">{{if $full}}The next page shows the wait list email before it is sent.{{else}}The next page shows the acceptance email{{if $d.HasDeposit}}, which asks for the deposit,{{end}} before it is sent.{{end}}</small>
-  </form>{{end}}
-</div></div>{{end}}
+{{if $d.AddSelf}}{{$full := $t.Availability.Full}}<div class="alert alert-warning" role="status" id="organiser-gap"><div class="alert-icon">{{icon "alert-triangle"}}</div>
+  <div class="d-md-flex align-items-center gap-4 flex-fill">
+    <div class="flex-fill">
+      <h2 class="alert-title h4 mb-1">You are not on this trip</h2>
+      <div class="text-body">Being its {{lower $d.Kind.OrganiserLabel}} does not take a space for you.
+        {{if $full}}The trip is full: raise the number of spaces to add yourself.
+        {{else}}Add yourself like any other member: you will see the acceptance email{{if $d.HasDeposit}}, which asks for the deposit,{{end}} before it is sent.{{end}}</div>
+    </div>
+    {{if not $full}}<form method="post" action="{{$d.Path}}/bookings" class="flex-shrink-0 mt-3 mt-md-0">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="member_id" value="{{$d.AddSelf}}"><input type="hidden" name="note" value="{{$d.Kind.OrganiserLabel}}">
+      <button type="submit" name="as" value="approved" class="btn btn-primary text-nowrap">{{icon "user-plus"}} Add myself…</button>
+    </form>{{end}}
+  </div>
+</div>{{end}}
 
 <div class="row row-cards mb-3">
   <div class="col-md-7">

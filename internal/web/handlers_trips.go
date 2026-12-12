@@ -154,14 +154,6 @@ type bookingRow struct {
 	DaysUnpaid int
 }
 
-// organiserGap is the notice that a trip's dive manager has no place on it.
-type organiserGap struct {
-	MemberID int64
-	Name     string
-	Self     bool // the viewer is that dive manager
-	CanAdd   bool // a current member, so the notice can offer to add them
-}
-
 type tripData struct {
 	T                            *programmes.Trip
 	Kind                         *programmes.Kind
@@ -170,9 +162,11 @@ type tripData struct {
 	Approved, Waiting, Cancelled []bookingRow
 	Paid                         int
 	Members                      []programmes.Organiser // who can be added
-	// Gap is set, for those who run the trip, while its dive manager is
-	// neither accepted nor on the wait list.
-	Gap               *organiserGap
+	// AddSelf is the viewer's member id when they are this trip's dive
+	// manager and are neither accepted nor on its wait list: the page then
+	// says so and offers to add them. 0 otherwise. Only the dive manager is
+	// told; it is not the Diving Officer's job to chase.
+	AddSelf           int64
 	Today             string // dd/mm/yyyy
 	PaymentDetailsSet bool
 	HasDeposit        bool // the trip asks for a deposit
@@ -223,9 +217,9 @@ func (s *Server) renderTrip(w http.ResponseWriter, r *http.Request, status int, 
 			}
 		}
 		d.Members = slices.DeleteFunc(all, func(o programmes.Organiser) bool { return on[o.ID] })
-		if id := t.OrganiserMemberID; id.Valid && !on[id.Int64] && !t.Cancelled() {
-			d.Gap = &organiserGap{MemberID: id.Int64, Name: t.OrganiserName, Self: principalFrom(r.Context()).MemberID == id.Int64,
-				CanAdd: slices.ContainsFunc(d.Members, func(o programmes.Organiser) bool { return o.ID == id.Int64 })}
+		if id := t.OrganiserMemberID; id.Valid && id.Int64 == principalFrom(r.Context()).MemberID && !t.Cancelled() &&
+			slices.ContainsFunc(d.Members, func(o programmes.Organiser) bool { return o.ID == id.Int64 }) {
+			d.AddSelf = id.Int64
 		}
 		details, err := s.opt.Programmes.Setting(r.Context(), programmes.SettingPaymentDetails)
 		if err != nil {
