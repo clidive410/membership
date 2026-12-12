@@ -247,4 +247,5 @@ fieldset[disabled] .card-body { background: var(--tblr-bg-surface-secondary, #f9
 /* Trips: short inputs, and the email shown before it is sent. */
 .deposit-date { max-width: 8.5rem; }
 .spaces-input { max-width: 6rem; }
-.email-preview { white-space: pre-wrap; font-family: inherit; font-size: inherit; color: var(--tblr-body-color); background: var(--tblr-bg-surface-secondary); border: 1px solid var(--tblr-border-color); border-radius: var(--tblr-border-radius); padding: 1rem; margin: 0; max-width: 46rem; }
+/* The email on the confirmation page, in a box to edit. */
+.email-edit { max-width: 46rem; line-height: 1.5; }
