@@ -20,7 +20,7 @@
     <thead><tr><th scope="col">Dates</th><th scope="col">Trip</th><th scope="col" class="text-end">Accepted</th><th scope="col" class="text-end">Wait list</th></tr></thead>
     <tbody>{{range .}}<tr>
       <td class="text-nowrap num">{{tripDates .Event}}</td>
-      <td><a href="{{url "/trips/"}}{{.ID}}">{{tripName .Event}}</a></td>
+      <td><a href="{{url "/trips/"}}{{.ID}}">{{tripName .Event}}</a>{{if not .OrganiserOn}} <span class="badge bg-yellow-lt" title="Being its dive manager does not take a space. Open the trip to add yourself.">you are not on it</span>{{end}}</td>
       <td class="num text-end text-nowrap">{{.Booked}}{{if .Spaces.Valid}} of {{.Spaces.Int64}}{{end}}</td>
       <td class="num text-end">{{if .Waiting}}{{.Waiting}}{{end}}</td>
     </tr>{{end}}</tbody>

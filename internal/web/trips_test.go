@@ -127,6 +127,85 @@ func TestTripPermissions(t *testing.T) {
 
 // Accepting a member emails them, so it asks first: the first post shows
 // the email and changes nothing, the confirmed post does both.
+// A trip's dive manager has no place on it until they are added like any
+// other member: their trip page and their lists say so, and one button adds
+// them. Nobody else is told: it is not the Diving Officer's job to chase.
+func TestDiveManagerNotOnOwnTrip(t *testing.T) {
+	e := newTripEnv(t)
+	ada, admin, tess := e.fa.session("ada@example.org"), e.fa.session("admin@example.org"), e.fa.session("tess@example.org")
+	body := e.do(t, "GET", trip, ada, nil).Body.String()
+	for _, want := range []string{`id="organiser-gap"`, "You are not on this trip", `name="member_id" value="1"`, `name="note" value="Dive manager"`,
+		`name="as" value="approved"`, "Add myself…", "does not take a space for you."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the dive manager's trip page lacks %q", want)
+		}
+	}
+	for who, s := range map[string]string{"an admin": admin, "the Treasurer": tess} {
+		if body := e.do(t, "GET", trip, s, nil).Body.String(); strings.Contains(body, "organiser-gap") || strings.Contains(body, "not on this trip") {
+			t.Errorf("%s is told that the dive manager is not on the trip", who)
+		}
+	}
+	if body := e.do(t, "GET", "/trips", ada, nil).Body.String(); !strings.Contains(body, "you are not on it") {
+		t.Error("the dive manager's list does not flag the trip")
+	}
+	if body := e.do(t, "GET", "/trips", admin, nil).Body.String(); strings.Contains(body, "not on") {
+		t.Error("the list of every trip flags the dive manager")
+	}
+	if body := e.do(t, "GET", "/me", ada, nil).Body.String(); !strings.Contains(body, "you are not on it") {
+		t.Error("/me does not flag the trip")
+	}
+	// The button: the acceptance email is shown first, then she is on the trip like anyone else.
+	form := url.Values{"member_id": {"1"}, "note": {"Dive manager"}, "as": {"approved"}}
+	if w := e.do(t, "POST", trip+"/bookings", ada, form); w.Code != 200 || !strings.Contains(w.Body.String(), "Accept Ada Anchor on this trip") || e.bookingOf(1) != nil {
+		t.Fatalf("adding herself must show the email first: %d", w.Code)
+	}
+	if w := e.confirm(t, trip+"/bookings", ada, form); w.Code != 303 {
+		t.Fatalf("add herself: %d %s", w.Code, w.Body)
+	}
+	b := e.bookingOf(1)
+	sent := e.fs.sent()
+	if b == nil || b.Status != programmes.StatusApproved || b.Note != "Dive manager" || len(sent) != 1 || sent[0].To != "ada@example.org" ||
+		!strings.Contains(sent[0].Subject, "please pay your deposit") {
+		t.Fatalf("the dive manager's booking: %+v, emails %+v", b, sent)
+	}
+	body = e.do(t, "GET", trip, ada, nil).Body.String()
+	if strings.Contains(body, "organiser-gap") || strings.Contains(body, `badge bg-azure-lt">dive manager`) {
+		t.Error("once on the trip: no notice, and the note already says dive manager")
+	}
+	for _, path := range []string{"/trips", "/me"} {
+		if body := e.do(t, "GET", path, ada, nil).Body.String(); strings.Contains(body, "you are not on it") {
+			t.Errorf("%s still flags the trip", path)
+		}
+	}
+	// Added through the ordinary form, without a note, her row is marked.
+	b.Status = programmes.StatusCancelled
+	if w := e.confirm(t, trip+"/bookings", ada, url.Values{"member": {"Ada Anchor"}, "as": {"waitlist"}}); w.Code != 303 {
+		t.Fatalf("add by name: %d", w.Code)
+	}
+	if body := e.do(t, "GET", trip, ada, nil).Body.String(); strings.Contains(body, "organiser-gap") || !strings.Contains(body, `badge bg-azure-lt">dive manager`) {
+		t.Error("on the wait list she is on the trip, and her row says dive manager")
+	}
+}
+
+// On a full trip the dive manager is told to raise the spaces; the notice
+// offers no button, not even for the wait list.
+func TestDiveManagerNotOnFullTrip(t *testing.T) {
+	e := newTripEnv(t)
+	ada := e.fa.session("ada@example.org")
+	e.fp.event(11).Spaces = nid(0)
+	body := e.do(t, "GET", trip, ada, nil).Body.String()
+	if !strings.Contains(body, "You are not on this trip") || !strings.Contains(body, "The trip is full: raise the number of spaces to add yourself.") ||
+		strings.Contains(body, "Add myself") || strings.Contains(body, `name="member_id"`) {
+		t.Error("a full trip tells the dive manager to raise the spaces, without a button")
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, url.Values{"member_id": {"1"}, "as": {"approved"}}); w.Code != 422 {
+		t.Errorf("accepting on a full trip: %d", w.Code)
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, url.Values{"member_id": {"999"}, "as": {"waitlist"}}); w.Code != 422 {
+		t.Errorf("an unknown member id: %d", w.Code)
+	}
+}
+
 // The dive manager edits the description of their own trip; the rest of the
 // programme stays with the Diving Officer.
 func TestDiveManagerEditsDetails(t *testing.T) {

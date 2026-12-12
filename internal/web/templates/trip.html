@@ -17,11 +17,27 @@
     <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Record deposit…</button></form>{{end}}
 {{end}}{{end}}
 
+{{/* dmbadge: marks the booking of the trip's organiser, unless its note says so already. Keys: B (booking), D (page data). */}}
+{{define "dmbadge"}}{{$o := .D.T.OrganiserMemberID}}{{if and $o.Valid (eq .B.MemberID $o.Int64) (ne (lower .B.Note) (lower .D.Kind.OrganiserLabel))}} <span class="badge bg-azure-lt">{{lower .D.Kind.OrganiserLabel}}</span>{{end}}{{end}}
+
 {{define "content"}}{{$d := .Data}}{{$t := $d.T}}{{$run := $d.Access.Run}}
 {{if not .Shell}}<div class="me-header mb-3"><div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>
   <h1 class="page-title">{{tripName $t.Event}}</h1><div class="text-secondary">{{tripDates $t.Event}}{{with $t.Grade}} · {{.}}{{end}}</div></div>{{template "flash" .}}{{end}}
 {{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
 {{if $t.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This trip is cancelled.</div></div>{{end}}
+{{if $d.AddSelf}}{{$full := $t.Availability.Full}}<div class="alert alert-warning" role="status" id="organiser-gap"><div class="alert-icon">{{icon "alert-triangle"}}</div>
+  <div class="d-md-flex align-items-center gap-4 flex-fill">
+    <div class="flex-fill">
+      <h2 class="alert-title h4 mb-1">You are not on this trip</h2>
+      <div class="text-body">Being its {{lower $d.Kind.OrganiserLabel}} does not take a space for you.
+        {{if $full}}The trip is full: raise the number of spaces to add yourself.{{end}}</div>
+    </div>
+    {{if not $full}}<form method="post" action="{{$d.Path}}/bookings" class="flex-shrink-0 mt-3 mt-md-0">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="member_id" value="{{$d.AddSelf}}"><input type="hidden" name="note" value="{{$d.Kind.OrganiserLabel}}">
+      <button type="submit" name="as" value="approved" class="btn btn-primary text-nowrap">{{icon "user-plus"}} Add myself…</button>
+    </form>{{end}}
+  </div>
+</div>{{end}}
 
 <div class="row row-cards mb-3">
   <div class="col-md-7">
@@ -92,7 +108,7 @@
   {{if $d.Approved}}<div class="table-responsive"><table class="table table-vcenter card-table">
     <thead><tr><th scope="col">Member</th><th scope="col">Deposit</th>{{if $run}}<th scope="col">Accepted</th><th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $d.Approved}}{{$b := .B}}<tr id="booking-{{$b.ID}}">
-      <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
+      <td>{{$b.MemberName}}{{template "dmbadge" (dict "B" $b "D" $d)}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
         {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
         {{range .Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}</td>
       <td>{{template "depositcell" (dict "Row" . "D" $d "CSRF" $.CSRF)}}</td>
@@ -115,7 +131,7 @@
     <thead><tr><th scope="col" class="w-1">#</th><th scope="col">Member</th><th scope="col">On the list since</th>{{if $run}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $i, $row := $d.Waiting}}{{$b := $row.B}}<tr id="booking-{{$b.ID}}">
       <td class="num">{{$b.WaitlistPosition.Int64}}</td>
-      <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
+      <td>{{$b.MemberName}}{{template "dmbadge" (dict "B" $b "D" $d)}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
         {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
         {{range $row.Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}
         {{if $b.Paid}}<div class="small text-secondary">deposit on record, paid {{ukdate $b.DepositPaidOn}}</div>{{end}}</td>

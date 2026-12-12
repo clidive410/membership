@@ -469,9 +469,13 @@ type Trip struct {
 	Event
 	KindSlug string
 	Year     int
+	// OrganiserOn reports whether the organiser has a place on the event,
+	// accepted or on the wait list. Being its organiser does not give one.
+	OrganiserOn bool
 }
 
-const tripSelect = `SELECT ` + eventCols + `, p.kind_slug, p.year` + eventFrom + `
+const tripSelect = `SELECT ` + eventCols + `, p.kind_slug, p.year,
+	EXISTS (SELECT 1 FROM programme_bookings b WHERE b.event_id = e.id AND b.member_id = e.organiser_member_id AND b.status IN ('approved', 'waitlist'))` + eventFrom + `
 	JOIN programmes p ON p.id = e.programme_id JOIN programme_kinds k ON k.slug = p.kind_slug`
 
 func scanTrip(sc scanner) (Trip, error) {
@@ -481,7 +485,7 @@ func scanTrip(sc scanner) (Trip, error) {
 	)
 	err := sc.Scan(&e.ID, &e.ProgrammeID, &e.StartsOn, &e.EndsOn, &e.Title, &e.Location, &e.Grade, &e.Spaces, &e.Cost, &e.Deposit,
 		&e.CostNote, &e.DepositCode, &e.Details, &e.StatusNote, &e.OrganiserMemberID, &e.OrganiserName, &e.OrganiserEmail,
-		&e.CancelledAt, &e.CreatedAt, &e.UpdatedAt, &e.Booked, &e.Waiting, &t.KindSlug, &t.Year)
+		&e.CancelledAt, &e.CreatedAt, &e.UpdatedAt, &e.Booked, &e.Waiting, &t.KindSlug, &t.Year, &t.OrganiserOn)
 	t.Event = e
 	return t, err
 }

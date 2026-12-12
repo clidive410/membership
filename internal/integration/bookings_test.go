@@ -239,8 +239,22 @@ func TestBookingsAgainstMariaDB(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].KindSlug != "dive" || all[0].Year != 2027 || all[0].Booked != 4 {
 		t.Fatalf("trips: %+v %v", all, err)
 	}
-	if mine, _ := store.Trips(ctx, ids["Ada"], date(2027, 1, 1)); len(mine) != 1 {
-		t.Errorf("the dive manager's trips: %+v", mine)
+	if mine, _ := store.Trips(ctx, ids["Ada"], date(2027, 1, 1)); len(mine) != 1 || mine[0].OrganiserOn {
+		t.Errorf("the dive manager's trips (she has no place on hers): %+v", mine)
+	}
+	// The dive manager is on her trip once she has a place, on the wait list too.
+	ada, err := store.AddBooking(ctx, dm, ev.ID, ids["Ada"], programmes.StatusWaitlist, "Dive manager", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr, err := store.Trip(ctx, ev.ID); err != nil || !tr.OrganiserOn {
+		t.Errorf("the dive manager on the wait list is on the trip: %+v %v", tr, err)
+	}
+	if _, err := store.SetBookingStatus(ctx, dm, ev.ID, ada.ID, programmes.StatusCancelled, now); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _ := store.Trip(ctx, ev.ID); tr.OrganiserOn {
+		t.Error("a cancelled booking is not a place")
 	}
 	if others, _ := store.Trips(ctx, ids["Bea"], date(2027, 1, 1)); len(others) != 0 {
 		t.Errorf("someone else's trips: %+v", others)
