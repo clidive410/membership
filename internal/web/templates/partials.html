@@ -9,8 +9,6 @@
 
 {{define "flash"}}{{with .Flash}}<div class="alert alert-success" role="status">
   <div class="alert-icon">{{icon "circle-check"}}</div><div>{{.}}</div>
-</div>{{end}}{{with .FlashInfo}}<div class="alert alert-info" role="status">
-  <div class="alert-icon">{{icon "info-circle"}}</div><div>{{.}}</div>
 </div>{{end}}{{with .FlashErr}}<div class="alert alert-danger" role="alert">
   <div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div>
 </div>{{end}}{{end}}

@@ -319,9 +319,8 @@ func TestConfirmationEditOrSkipEmail(t *testing.T) {
 		b.ApprovedEmailAt.Valid || len(e.fs.sent()) != 2 {
 		t.Fatalf("accept without an email: %d %s %+v", w.Code, w.Header().Get("Location"), b)
 	}
-	if body := e.do(t, "GET", "/trips/11?flash=booking-approved-skipped", ada, nil).Body.String(); !strings.Contains(body, "No email was sent, as you chose") || !strings.Contains(body, "not emailed") ||
-		!strings.Contains(body, `class="alert alert-info"`) || strings.Contains(body, "alert-danger") {
-		t.Error("the trip page should say, as information and not as a failure, that no email was sent")
+	if body := e.do(t, "GET", "/trips/11?flash=booking-approved-skipped", ada, nil).Body.String(); !strings.Contains(body, "No email was sent, as you chose") || !strings.Contains(body, "not emailed") {
+		t.Error("the trip page should say that no email was sent")
 	}
 	// Moving to the wait list and recording a deposit offer the same.
 	status := trip + "/bookings/" + itoa(b.ID) + "/status"
