@@ -154,6 +154,14 @@ type bookingRow struct {
 	DaysUnpaid int
 }
 
+// organiserGap is the notice that a trip's dive manager has no place on it.
+type organiserGap struct {
+	MemberID int64
+	Name     string
+	Self     bool // the viewer is that dive manager
+	CanAdd   bool // a current member, so the notice can offer to add them
+}
+
 type tripData struct {
 	T                            *programmes.Trip
 	Kind                         *programmes.Kind
@@ -162,11 +170,14 @@ type tripData struct {
 	Approved, Waiting, Cancelled []bookingRow
 	Paid                         int
 	Members                      []programmes.Organiser // who can be added
-	Today                        string                 // dd/mm/yyyy
-	PaymentDetailsSet            bool
-	HasDeposit                   bool // the trip asks for a deposit
-	Form                         url.Values
-	Error                        string
+	// Gap is set, for those who run the trip, while its dive manager is
+	// neither accepted nor on the wait list.
+	Gap               *organiserGap
+	Today             string // dd/mm/yyyy
+	PaymentDetailsSet bool
+	HasDeposit        bool // the trip asks for a deposit
+	Form              url.Values
+	Error             string
 }
 
 func (s *Server) renderTrip(w http.ResponseWriter, r *http.Request, status int, t *programmes.Trip, kind *programmes.Kind, acc tripAccess, form url.Values, errMsg string) {
@@ -212,6 +223,10 @@ func (s *Server) renderTrip(w http.ResponseWriter, r *http.Request, status int, 
 			}
 		}
 		d.Members = slices.DeleteFunc(all, func(o programmes.Organiser) bool { return on[o.ID] })
+		if id := t.OrganiserMemberID; id.Valid && !on[id.Int64] && !t.Cancelled() {
+			d.Gap = &organiserGap{MemberID: id.Int64, Name: t.OrganiserName, Self: principalFrom(r.Context()).MemberID == id.Int64,
+				CanAdd: slices.ContainsFunc(d.Members, func(o programmes.Organiser) bool { return o.ID == id.Int64 })}
+		}
 		details, err := s.opt.Programmes.Setting(r.Context(), programmes.SettingPaymentDetails)
 		if err != nil {
 			s.serverError(w, r, err)
@@ -392,8 +407,14 @@ func (s *Server) handleBookingAdd(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	// The member is picked by name in the form, or named by id by the
+	// button that adds the trip's dive manager.
 	name := strings.Join(strings.Fields(r.PostForm.Get("member")), " ")
 	i := slices.IndexFunc(all, func(o programmes.Organiser) bool { return strings.EqualFold(o.Name, name) })
+	if v := r.PostForm.Get("member_id"); v != "" {
+		id, _ := strconv.ParseInt(v, 10, 64)
+		i = slices.IndexFunc(all, func(o programmes.Organiser) bool { return o.ID == id })
+	}
 	if i < 0 {
 		fail("Start typing a name and pick the member from the suggestions.")
 		return

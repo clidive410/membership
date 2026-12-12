@@ -955,7 +955,13 @@ func (f *fakeProgrammes) tripOf(e programmes.Event) programmes.Trip {
 	e = f.withOrganiser(e)
 	e.Booked, e.Waiting = f.counts(e.ID)
 	p := f.byID(e.ProgrammeID)
-	return programmes.Trip{Event: e, KindSlug: p.KindSlug, Year: p.Year}
+	t := programmes.Trip{Event: e, KindSlug: p.KindSlug, Year: p.Year}
+	for _, b := range f.bookings {
+		if b.EventID == e.ID && e.OrganiserMemberID.Valid && b.MemberID == e.OrganiserMemberID.Int64 && b.Status != programmes.StatusCancelled {
+			t.OrganiserOn = true
+		}
+	}
+	return t
 }
 
 func (f *fakeProgrammes) Trips(_ context.Context, organiser int64, from time.Time) ([]programmes.Trip, error) {

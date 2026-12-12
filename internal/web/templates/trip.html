@@ -17,11 +17,26 @@
     <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Record deposit…</button></form>{{end}}
 {{end}}{{end}}
 
+{{/* dmbadge: marks the booking of the trip's organiser, unless its note says so already. Keys: B (booking), D (page data). */}}
+{{define "dmbadge"}}{{$o := .D.T.OrganiserMemberID}}{{if and $o.Valid (eq .B.MemberID $o.Int64) (ne (lower .B.Note) (lower .D.Kind.OrganiserLabel))}} <span class="badge bg-azure-lt">{{lower .D.Kind.OrganiserLabel}}</span>{{end}}{{end}}
+
 {{define "content"}}{{$d := .Data}}{{$t := $d.T}}{{$run := $d.Access.Run}}
 {{if not .Shell}}<div class="me-header mb-3"><div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>
   <h1 class="page-title">{{tripName $t.Event}}</h1><div class="text-secondary">{{tripDates $t.Event}}{{with $t.Grade}} · {{.}}{{end}}</div></div>{{template "flash" .}}{{end}}
 {{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
 {{if $t.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This trip is cancelled.</div></div>{{end}}
+{{with $d.Gap}}{{$full := $t.Availability.Full}}<div class="alert alert-warning" role="status" id="organiser-gap"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>
+  <h2 class="alert-title h4 mb-1">{{if .Self}}You are not on this trip{{else}}The {{lower $d.Kind.OrganiserLabel}}, {{.Name}}, is not on this trip{{end}}</h2>
+  <div class="text-body">{{if .Self}}Being its {{lower $d.Kind.OrganiserLabel}} does not take a space for you: you are added like any other member.{{else}}Being its {{lower $d.Kind.OrganiserLabel}} does not take a space: they are added like any other member.{{end}}
+    {{if and .CanAdd $full}} The trip is full, so {{if .Self}}you{{else}}they{{end}} can only join the wait list until the number of spaces is raised.{{end}}
+    {{if not .CanAdd}} {{.Name}} is not a current member, so cannot be added.{{end}}</div>
+  {{if .CanAdd}}<form method="post" action="{{$d.Path}}/bookings" class="mt-2">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="member_id" value="{{.MemberID}}"><input type="hidden" name="note" value="{{$d.Kind.OrganiserLabel}}">
+    {{if $full}}<button type="submit" name="as" value="waitlist" class="btn btn-outline-secondary">{{icon "user-plus"}} {{if .Self}}Add myself{{else}}Add {{.Name}}{{end}} to the wait list…</button>
+    {{else}}<button type="submit" name="as" value="approved" class="btn btn-primary">{{icon "user-plus"}} {{if .Self}}Add myself{{else}}Add {{.Name}}{{end}}…</button>{{end}}
+    <small class="form-hint mt-2">{{if $full}}The next page shows the wait list email before it is sent.{{else}}The next page shows the acceptance email{{if $d.HasDeposit}}, which asks for the deposit,{{end}} before it is sent.{{end}}</small>
+  </form>{{end}}
+</div></div>{{end}}
 
 <div class="row row-cards mb-3">
   <div class="col-md-7">
@@ -92,7 +107,7 @@
   {{if $d.Approved}}<div class="table-responsive"><table class="table table-vcenter card-table">
     <thead><tr><th scope="col">Member</th><th scope="col">Deposit</th>{{if $run}}<th scope="col">Accepted</th><th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $d.Approved}}{{$b := .B}}<tr id="booking-{{$b.ID}}">
-      <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
+      <td>{{$b.MemberName}}{{template "dmbadge" (dict "B" $b "D" $d)}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
         {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
         {{range .Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}</td>
       <td>{{template "depositcell" (dict "Row" . "D" $d "CSRF" $.CSRF)}}</td>
@@ -115,7 +130,7 @@
     <thead><tr><th scope="col" class="w-1">#</th><th scope="col">Member</th><th scope="col">On the list since</th>{{if $run}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
     <tbody>{{range $i, $row := $d.Waiting}}{{$b := $row.B}}<tr id="booking-{{$b.ID}}">
       <td class="num">{{$b.WaitlistPosition.Int64}}</td>
-      <td>{{$b.MemberName}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
+      <td>{{$b.MemberName}}{{template "dmbadge" (dict "B" $b "D" $d)}}{{with $b.Note}} <span class="badge bg-secondary-lt">{{.}}</span>{{end}}
         {{with $b.MemberEmail}}<div class="small"><a href="mailto:{{.}}">{{.}}</a></div>{{end}}
         {{range $row.Issues}}<div class="small text-danger">{{icon "alert-triangle"}} {{.}}</div>{{end}}
         {{if $b.Paid}}<div class="small text-secondary">deposit on record, paid {{ukdate $b.DepositPaidOn}}</div>{{end}}</td>
