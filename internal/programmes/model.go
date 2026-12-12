@@ -69,43 +69,30 @@ func (k *Kind) SitePreviewURL(year int) string {
 	return page + "?programme=" + strconv.Itoa(year)
 }
 
-// Guide is a page of the website written for the organisers of events.
-type Guide struct {
-	Title string
-	URL   string
-	About string // what it is for, in a line
-}
-
 // siteSignIn is the website's sign-in page. With ?redirect_to=<a page of the
 // website> it sends a visitor who is signed in there straight to that page,
 // and anyone else through the portal's sign-in first, which is silent for
 // someone already signed in to the portal.
 const siteSignIn = "https://www.clidive.org/login/"
 
-// SignInURL is the address that opens the guide for a reader who is not
-// signed in on the website yet: through the website's sign-in, then on to
-// the page.
-func (g Guide) SignInURL() string {
-	return siteSignIn + "?redirect_to=" + url.QueryEscape(g.URL)
+// organiserPages are the website's pages for the organisers of a kind's
+// events, by slug: the page that leads to the checklists, policies and
+// guides for planning and running one. They are members' pages.
+var organiserPages = map[string]string{
+	"dive": "https://www.clidive.org/diving/dm-support/",
 }
 
-// organiserGuides are the website pages for the organisers of a kind's
-// events, by slug, the one to read first at the top. They are members'
-// pages, so they are linked through SignInURL.
-var organiserGuides = map[string][]Guide{
-	"dive": {
-		{"Planning Dive Trips", "https://www.clidive.org/diving/dm-support/planning-dive-trips/",
-			"Start here: the trip checklist, trip finances and the roles that support you."},
-		{"Booking Policy", sitePages["dive"],
-			"Linked at the top of the Dive Programme. Worth sharing with the people who book."},
-		{"All dive manager resources", "https://www.clidive.org/diving/dm-support/",
-			"Boats and van, planning the diving, the dive site directory and the Diving Policy."},
-	},
+// OrganiserResourcesURL is the address that opens the website's resources
+// for the organisers of this kind's events, "" when it has none. It goes
+// through the website's sign-in, so that a reader who is not signed in there
+// yet is, and then on to the page.
+func (k *Kind) OrganiserResourcesURL() string {
+	page, ok := organiserPages[k.Slug]
+	if !ok {
+		return ""
+	}
+	return siteSignIn + "?redirect_to=" + url.QueryEscape(page)
 }
-
-// OrganiserGuides returns the website pages for the organisers of this
-// kind's events; none for a kind that has no such pages.
-func (k *Kind) OrganiserGuides() []Guide { return organiserGuides[k.Slug] }
 
 // Programme is one kind's list of events for one year.
 type Programme struct {
