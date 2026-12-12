@@ -207,6 +207,26 @@ func TestDiveManagerNotOnFullTrip(t *testing.T) {
 	}
 }
 
+// Those who run a trip get a link to the website's pages for dive managers,
+// beside the page title in both layouts. It goes through the website's
+// sign-in, which passes on to the page.
+func TestDiveManagerResources(t *testing.T) {
+	e := newTripEnv(t)
+	const link = `href="https://www.clidive.org/login/?redirect_to=https%3A%2F%2Fwww.clidive.org%2Fdiving%2Fdm-support%2F" target="_blank" rel="noopener"`
+	for who, want := range map[string]int{"ada@example.org": 1, "dora@example.org": 1, "admin@example.org": 1, "tess@example.org": 0} {
+		body := e.do(t, "GET", trip, e.fa.session(who), nil).Body.String()
+		if got := strings.Count(body, link); got != want || (want == 1 && !strings.Contains(body, "Dive manager resources</a>")) {
+			t.Errorf("%s: %d links to the resources, want %d", who, got, want)
+		}
+	}
+	// A kind without such pages has no link.
+	e.fp.progs[0].KindSlug = "training"
+	e.fp.kinds[1].UsesBookings = true
+	if w := e.do(t, "GET", trip, e.fa.session("admin@example.org"), nil); w.Code != 200 || strings.Contains(w.Body.String(), "resources</a>") {
+		t.Errorf("a kind without resources shows the link: %d", w.Code)
+	}
+}
+
 // The dive manager edits the description of their own trip; the rest of the
 // programme stays with the Diving Officer.
 func TestDiveManagerEditsDetails(t *testing.T) {

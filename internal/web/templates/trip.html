@@ -20,9 +20,18 @@
 {{/* dmbadge: marks the booking of the trip's organiser, unless its note says so already. Keys: B (booking), D (page data). */}}
 {{define "dmbadge"}}{{$o := .D.T.OrganiserMemberID}}{{if and $o.Valid (eq .B.MemberID $o.Int64) (ne (lower .B.Note) (lower .D.Kind.OrganiserLabel))}} <span class="badge bg-azure-lt">{{lower .D.Kind.OrganiserLabel}}</span>{{end}}{{end}}
 
+{{/* tripresources: the link to the website's pages for those who run the trip, beside the page title. */}}
+{{define "tripresources"}}{{if .Data.Access.Run}}{{with .Data.Kind.OrganiserResourcesURL}}<a class="btn btn-outline-secondary" href="{{.}}" target="_blank" rel="noopener" title="Checklists, policies and guides for planning and running a trip, on the website. The link signs you in there if you are not signed in yet.">{{icon "external-link"}} {{$.Data.Kind.OrganiserLabel}} resources</a>{{end}}{{end}}{{end}}
+{{define "actions"}}{{template "tripresources" .}}{{end}}
+
 {{define "content"}}{{$d := .Data}}{{$t := $d.T}}{{$run := $d.Access.Run}}
-{{if not .Shell}}<div class="me-header mb-3"><div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>
-  <h1 class="page-title">{{tripName $t.Event}}</h1><div class="text-secondary">{{tripDates $t.Event}}{{with $t.Grade}} · {{.}}{{end}}</div></div>{{template "flash" .}}{{end}}
+{{/* Without the sidebar the page draws its own header, laid out like the sidebar layout's: on a
+     narrow screen the link goes under the title. */}}
+{{if not .Shell}}<div class="me-header mb-3"><div class="row g-2 align-items-end">
+  <div class="col"><div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a></div>
+    <h1 class="page-title">{{tripName $t.Event}}</h1><div class="text-secondary">{{tripDates $t.Event}}{{with $t.Grade}} · {{.}}{{end}}</div></div>
+  <div class="col-12 col-md-auto ms-auto"><div class="btn-list">{{template "tripresources" .}}</div></div>
+</div></div>{{template "flash" .}}{{end}}
 {{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
 {{if $t.Cancelled}}<div class="alert alert-warning" role="status"><div class="alert-icon">{{icon "info-circle"}}</div><div>This trip is cancelled.</div></div>{{end}}
 {{if $d.AddSelf}}{{$full := $t.Availability.Full}}<div class="alert alert-warning" role="status" id="organiser-gap"><div class="alert-icon">{{icon "alert-triangle"}}</div>

@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -66,6 +67,31 @@ func (k *Kind) SitePreviewURL(year int) string {
 		return ""
 	}
 	return page + "?programme=" + strconv.Itoa(year)
+}
+
+// siteSignIn is the website's sign-in page. With ?redirect_to=<a page of the
+// website> it sends a visitor who is signed in there straight to that page,
+// and anyone else through the portal's sign-in first, which is silent for
+// someone already signed in to the portal.
+const siteSignIn = "https://www.clidive.org/login/"
+
+// organiserPages are the website's pages for the organisers of a kind's
+// events, by slug: the page that leads to the checklists, policies and
+// guides for planning and running one. They are members' pages.
+var organiserPages = map[string]string{
+	"dive": "https://www.clidive.org/diving/dm-support/",
+}
+
+// OrganiserResourcesURL is the address that opens the website's resources
+// for the organisers of this kind's events, "" when it has none. It goes
+// through the website's sign-in, so that a reader who is not signed in there
+// yet is, and then on to the page.
+func (k *Kind) OrganiserResourcesURL() string {
+	page, ok := organiserPages[k.Slug]
+	if !ok {
+		return ""
+	}
+	return siteSignIn + "?redirect_to=" + url.QueryEscape(page)
 }
 
 // Programme is one kind's list of events for one year.
