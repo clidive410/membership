@@ -529,7 +529,15 @@ asking for a place in the portal, which nothing does yet.
   go out and does nothing until it is confirmed there; so does "Send
   again". The confirmation is tied to that exact email: if anything in it
   changed meanwhile (the payment details, say), the page is shown again,
-  and only the email that was shown is ever sent. Cancelling, reordering the wait list, changing a deposit date and
+  and only the email that was shown is ever sent. On that page the message
+  is in a box and can be reworded before it goes out: the recipient, the
+  reply address and the subject stay as they are, and a reworded message is
+  sent as plain text, without the HTML version of the standard email. The
+  page also has a second button that does the same without an email
+  ("Accept without an email", "Record without an email" and so on; not on
+  "Send again", where the email is all there is): the change is saved, the
+  booking shows "not emailed", and the email can still be sent later with
+  "Send again". Cancelling, reordering the wait list, changing a deposit date and
   undoing a deposit send nothing. If sending fails the change stays and the page says
   so. A member with no email address is accepted without an email, and the
   page says that too.

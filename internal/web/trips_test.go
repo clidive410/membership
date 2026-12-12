@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"html"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
@@ -239,6 +240,125 @@ func TestDiveManagerEditsDetails(t *testing.T) {
 	}
 	if w := e.do(t, "GET", "/admin/programmes/dive/2027/events/11", ada, nil); w.Code != 403 {
 		t.Errorf("the dive manager opens the programme form: %d", w.Code)
+	}
+}
+
+// The confirmation page lets the dive manager reword the email, or do the
+// same without sending one.
+func TestConfirmationEditOrSkipEmail(t *testing.T) {
+	e := newTripEnv(t)
+	ada, tess := e.fa.session("ada@example.org"), e.fa.session("tess@example.org")
+	add := url.Values{"member": {"Dee Diver"}, "as": {"approved"}}
+	body := e.do(t, "POST", trip+"/bookings", ada, add).Body.String()
+	for _, want := range []string{`<textarea class="form-control email-edit" id="email_text" name="email_text"`, "Hello Dee,", "You can change the message before it is sent.",
+		`name="email_action" value="send"`, `name="email_action" value="skip"`, "Accept without an email"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("confirmation page lacks %q", want)
+		}
+	}
+	digest := func(path, session string, form url.Values) string {
+		t.Helper()
+		m := confirmRE.FindStringSubmatch(e.do(t, "POST", path, session, form).Body.String())
+		if m == nil {
+			t.Fatalf("%s: no confirmation page", path)
+		}
+		return m[1]
+	}
+	with := func(form url.Values, confirm string, extra ...string) url.Values {
+		f := url.Values{"confirm": {confirm}}
+		for k, v := range form {
+			f[k] = v
+		}
+		for i := 0; i+1 < len(extra); i += 2 {
+			f.Set(extra[i], extra[i+1])
+		}
+		return f
+	}
+
+	// An empty, oversized or undecodable message is refused, with the text kept in the box.
+	d := digest(trip+"/bookings", ada, add)
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", "  \r\n ")); w.Code != 422 || !strings.Contains(w.Body.String(), "The message is empty") || len(e.fp.bookings) != 0 {
+		t.Errorf("empty message: %d", w.Code)
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", strings.Repeat("x", maxEmailText+1))); w.Code != 422 || !strings.Contains(w.Body.String(), "too long") || len(e.fp.bookings) != 0 {
+		t.Errorf("long message: %d", w.Code)
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", "My own words \xff\xfe")); w.Code != 422 || !strings.Contains(w.Body.String(), "cannot be sent") || len(e.fp.bookings) != 0 {
+		t.Errorf("message that is not UTF-8: %d", w.Code)
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", "Kept <b>in</b> the box\n"+strings.Repeat("x", maxEmailText))); !strings.Contains(w.Body.String(), "Kept &lt;b&gt;in&lt;/b&gt; the box") {
+		t.Error("a refused message stays in the box, escaped")
+	}
+	// A confirmation that is not this email's saves and sends nothing, reworded or skipped.
+	for _, action := range []string{"send", "skip"} {
+		if w := e.do(t, "POST", trip+"/bookings", ada, with(add, "0123456789abcdef01234567", "email_text", "Other words", "email_action", action)); w.Code != 200 ||
+			!strings.Contains(w.Body.String(), "has changed since you were shown it") || len(e.fp.bookings) != 0 || len(e.fs.sent()) != 0 {
+			t.Errorf("stale confirmation with %s: %d", action, w.Code)
+		}
+	}
+	// The dive manager's own wording is what is sent, as plain text.
+	own := "Hi Dee,\r\n\r\nYou are on the trip. Pay me in cash on the day.\r\n\r\nAda"
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", own, "email_action", "send")); w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=booking-approved" {
+		t.Fatalf("reworded: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	dee, sent := e.bookingOf(4), e.fs.sent()
+	if len(sent) != 1 || sent[0].To != "dee@example.org" || sent[0].Text != "Hi Dee,\n\nYou are on the trip. Pay me in cash on the day.\n\nAda\n" || sent[0].HTML != "" ||
+		!strings.Contains(sent[0].Subject, "you are accepted") || sent[0].ReplyTo != "ada@example.org" || dee == nil || !dee.ApprovedEmailAt.Valid {
+		t.Fatalf("reworded email: %+v, booking %+v", sent, dee)
+	}
+
+	// The text as it was shown, posted back with the browser's line endings,
+	// is the standard email, HTML alternative included.
+	e.fm.add(members.Member{ID: 7, FirstName: "Gil", LastName: "Gurnard", Email1: "gil@example.org", BSACMemberID: "A7", MembershipExpiry: day(2028, 3, 31)})
+	gil := url.Values{"member": {"Gil Gurnard"}, "as": {"waitlist"}}
+	page := e.do(t, "POST", trip+"/bookings", ada, gil).Body.String()
+	box := regexp.MustCompile(`(?s)<textarea[^>]*name="email_text"[^>]*>(.*?)</textarea>`).FindStringSubmatch(page)
+	if box == nil {
+		t.Fatal("no message box")
+	}
+	shown := html.UnescapeString(box[1])
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(gil, confirmRE.FindStringSubmatch(page)[1], "email_text", strings.ReplaceAll(shown, "\n", "\r\n"))); w.Code != 303 {
+		t.Fatalf("unchanged text: %d", w.Code)
+	}
+	if sent := e.fs.sent(); len(sent) != 2 || strings.TrimSpace(sent[1].Text) != strings.TrimSpace(shown) || !strings.Contains(sent[1].HTML, "wait list") {
+		t.Errorf("an unchanged message must go out as the standard email: %+v", sent)
+	}
+
+	// Without an email: the booking is saved, nothing is sent, and the page says so.
+	eli := url.Values{"member": {"Eli Eel"}, "as": {"approved"}}
+	w := e.do(t, "POST", trip+"/bookings", ada, with(eli, digest(trip+"/bookings", ada, eli), "email_action", "skip", "email_text", "ignored"))
+	b := e.bookingOf(5)
+	if w.Code != 303 || w.Header().Get("Location") != "/trips/11?flash=booking-approved-skipped" || b == nil || b.Status != programmes.StatusApproved ||
+		b.ApprovedEmailAt.Valid || len(e.fs.sent()) != 2 {
+		t.Fatalf("accept without an email: %d %s %+v", w.Code, w.Header().Get("Location"), b)
+	}
+	if body := e.do(t, "GET", "/trips/11?flash=booking-approved-skipped", ada, nil).Body.String(); !strings.Contains(body, "No email was sent, as you chose") || !strings.Contains(body, "not emailed") {
+		t.Error("the trip page should say that no email was sent")
+	}
+	// Moving to the wait list and recording a deposit offer the same.
+	status := trip + "/bookings/" + itoa(b.ID) + "/status"
+	move := url.Values{"to": {"waitlist"}}
+	if w := e.do(t, "POST", status, ada, with(move, digest(status, ada, move), "email_action", "skip")); w.Header().Get("Location") != "/trips/11?flash=booking-waitlisted-skipped" || b.Status != programmes.StatusWaitlist {
+		t.Errorf("move without an email: %s", w.Header().Get("Location"))
+	}
+	deposit := trip + "/bookings/" + itoa(dee.ID) + "/deposit"
+	paid := url.Values{"paid_on": {"20/10/2026"}}
+	if w := e.do(t, "POST", deposit, tess, with(paid, digest(deposit, tess, paid), "email_action", "skip")); w.Header().Get("Location") != "/trips/11?flash=deposit-paid-skipped" || !dee.Paid() || dee.PaidEmailAt.Valid {
+		t.Errorf("deposit without an email: %s %+v", w.Header().Get("Location"), dee)
+	}
+	if len(e.fs.sent()) != 2 {
+		t.Errorf("emails sent without being asked: %d", len(e.fs.sent()))
+	}
+	// "Send again" is only an email: it can be reworded, but there is nothing to do without it.
+	again := trip + "/bookings/" + itoa(dee.ID) + "/email"
+	resend := url.Values{"email": {"paid"}}
+	page = e.do(t, "POST", again, tess, resend).Body.String()
+	if strings.Contains(page, `value="skip"`) || !strings.Contains(page, `name="email_text"`) {
+		t.Error("the resend page offers the text to edit and no way to skip")
+	}
+	if w := e.do(t, "POST", again, tess, with(resend, digest(again, tess, resend), "email_action", "skip", "email_text", "Deposit received, thank you.")); w.Code != 303 ||
+		len(e.fs.sent()) != 3 || e.fs.sent()[2].Text != "Deposit received, thank you.\n" || e.fs.sent()[2].HTML != "" {
+		t.Errorf("resend: %d, %d emails", w.Code, len(e.fs.sent()))
 	}
 }
 

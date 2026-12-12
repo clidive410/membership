@@ -1,24 +1,28 @@
 {{define "pretitle"}}<div class="page-pretitle"><a href="{{url "/trips"}}">Trips</a> › <a href="{{.Data.Path}}">{{tripName .Data.T.Event}}</a></div>{{end}}
-{{define "heading"}}Confirm: this sends an email{{end}}
+{{define "heading"}}Check the email{{end}}
 {{define "content"}}{{$d := .Data}}
-{{if not .Shell}}<div class="me-header mb-3"><div class="page-pretitle"><a href="{{$d.Path}}">{{tripName $d.T.Event}}</a></div><h1 class="page-title">Confirm: this sends an email</h1></div>{{end}}
-<section class="card" aria-labelledby="cf-h">
+{{if not .Shell}}<div class="me-header mb-3"><div class="page-pretitle"><a href="{{$d.Path}}">{{tripName $d.T.Event}}</a></div><h1 class="page-title">Check the email</h1></div>{{end}}
+<form class="card" method="post" action="{{$d.Action}}" aria-labelledby="cf-h">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="confirm" value="{{$d.Digest}}">
+  {{range $k, $vs := $d.Fields}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
   <div class="card-header"><h2 class="card-title" id="cf-h">{{$d.What}}</h2></div>
   <div class="card-body">
+    {{with $d.Error}}<div class="alert alert-danger" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
     {{with $d.Warning}}<div class="alert alert-warning" role="alert"><div class="alert-icon">{{icon "alert-triangle"}}</div><div>{{.}}</div></div>{{end}}
-    <p>Nothing has been saved or sent yet. Confirming does both; this email goes out straight away and cannot be recalled:</p>
+    <p>Nothing has been saved or sent yet. An email that is sent goes out straight away and cannot be recalled.</p>
     <dl class="datagrid mb-3">
       <div class="datagrid-item"><dt class="datagrid-title">To</dt><dd class="datagrid-content">{{$d.ToName}} &lt;{{$d.Msg.To}}&gt;</dd></div>
       <div class="datagrid-item"><dt class="datagrid-title">Replies go to</dt><dd class="datagrid-content">{{if $d.Msg.ReplyTo}}{{$d.Msg.ReplyToName}} &lt;{{$d.Msg.ReplyTo}}&gt;{{range $d.Msg.ReplyToAlso}} and {{.}}{{end}}{{else}}the club's sending address (this trip has no dive manager){{end}}</dd></div>
       <div class="datagrid-item"><dt class="datagrid-title">Subject</dt><dd class="datagrid-content">{{$d.Msg.Subject}}</dd></div>
     </dl>
-    <pre class="email-preview" aria-label="Email text">{{$d.Msg.Text}}</pre>
+    <label class="form-label" for="email_text">Message</label>
+    <textarea class="form-control email-edit" id="email_text" name="email_text" rows="16" aria-describedby="email-hint">{{$d.Text}}</textarea>
+    <small class="form-hint" id="email-hint">You can change the message before it is sent. A changed message goes out as plain text.{{if $d.Skip}} To send nothing, use "{{$d.Skip}}".{{end}}</small>
   </div>
-  <form class="card-footer d-flex gap-2" method="post" action="{{$d.Action}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="confirm" value="{{$d.Digest}}">
-    {{range $k, $vs := $d.Fields}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
-    <button type="submit" class="btn btn-primary">{{icon "mail"}} {{$d.Button}}</button>
+  <div class="card-footer d-grid gap-2 d-sm-flex">
+    <button type="submit" name="email_action" value="send" class="btn btn-primary">{{icon "mail"}} {{$d.Button}}</button>
+    {{with $d.Skip}}<button type="submit" name="email_action" value="skip" class="btn btn-outline-secondary">{{.}}</button>{{end}}
     <a class="btn btn-link" href="{{$d.Path}}">Cancel, change nothing</a>
-  </form>
-</section>
+  </div>
+</form>
 {{end}}
