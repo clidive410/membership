@@ -253,6 +253,7 @@ type page struct {
 	CSRF      string
 	Flash     string
 	FlashErr  string // error flash (fixed message, see flashErrors)
+	FlashInfo string // neutral flash (fixed message, see flashInfos)
 	Base      string
 	Data      any
 	FormError string
@@ -267,68 +268,73 @@ func (p page) Shell() bool {
 // flashes are fixed messages selected by a ?flash= key, so no user input is
 // ever reflected.
 var flashes = map[string]string{
-	"created":            "Member created.",
-	"saved":              "Member saved.",
-	"unchanged":          "No changes to save.",
-	"archived":           "Member archived. They no longer receive mailing-list emails; you can restore them below.",
-	"restored":           "Member restored.",
-	"payment":            "Payment recorded.",
-	"payment-deleted":    "Payment deleted.",
-	"loggedout":          "You have been signed out.",
-	"password-set":       "Your password has been set.",
-	"access-saved":       "Portal access updated.",
-	"access-revoked":     "Portal access removed: the login is disabled and signed out everywhere.",
-	"invite-sent":        "Invitation emailed: it carries a link to set a password, valid for 7 days.",
-	"trip-spaces":        "Number of spaces saved.",
-	"trip-details":       "Details saved. The programme shows them straight away.",
-	"booking-unchanged":  "Nothing changed: this was already done.",
-	"booking-waitlisted": "On the wait list, and the email telling them so has been sent.",
-	"booking-cancelled":  "Booking cancelled. No email was sent; a recorded deposit stays on record.",
-	"booking-approved":   "Accepted, and the email asking for the deposit has been sent.",
-	"deposit-paid":       "Deposit recorded, and the email confirming the place has been sent.",
-	"deposit-updated":    "Deposit date changed. No email was sent.",
-	"deposit-cleared":    "Deposit record removed. No email was sent.",
-	"email-sent":         "Email sent.",
-	// The user chose to send no email: said plainly, but not an error.
-	"booking-approved-skipped":   "Accepted. No email was sent, as you chose. To send it later, use \"Send again\" on the booking.",
-	"booking-waitlisted-skipped": "On the wait list. No email was sent, as you chose.",
-	"deposit-paid-skipped":       "Deposit recorded. No email was sent, as you chose. To send it later, use \"Send again\" on the booking.",
-	"payment-details-saved":      "Saved. Every email sent to a member accepted from now on uses it.",
-	"prog-created":               "Programme created. It stays hidden until you release it.",
-	"prog-copied":                "Programme created with the previous year's events, moved to the same weekdays. Check the dates, organisers and deposit codes. It stays hidden until you release it.",
-	"prog-saved":                 "Programme saved.",
-	"prog-published":             "The programme is released: the website now shows it.",
-	"prog-unpublished":           "The programme is withdrawn from the website and its timed release is cleared.",
-	"event-created":              "Added to the programme.",
-	"event-saved":                "Saved.",
-	"event-cancelled":            "Cancelled: it is no longer shown on the programme. To restore it, choose \"Including cancelled\" in this list.",
-	"event-restored":             "Restored.",
-	"cat-created":                "Folder created.",
-	"cat-saved":                  "Folder saved.",
-	"cat-archived":               "Folder archived: it and everything in it are hidden from the library.",
-	"cat-restored":               "Folder restored.",
-	"doc-uploaded":               "Document uploaded.",
-	"doc-saved":                  "Document saved.",
-	"doc-replaced":               "File replaced.",
-	"doc-archived":               "Document archived: it is hidden from the library; the file is kept.",
-	"doc-restored":               "Document restored.",
+	"created":               "Member created.",
+	"saved":                 "Member saved.",
+	"unchanged":             "No changes to save.",
+	"archived":              "Member archived. They no longer receive mailing-list emails; you can restore them below.",
+	"restored":              "Member restored.",
+	"payment":               "Payment recorded.",
+	"payment-deleted":       "Payment deleted.",
+	"loggedout":             "You have been signed out.",
+	"password-set":          "Your password has been set.",
+	"access-saved":          "Portal access updated.",
+	"access-revoked":        "Portal access removed: the login is disabled and signed out everywhere.",
+	"invite-sent":           "Invitation emailed: it carries a link to set a password, valid for 7 days.",
+	"trip-spaces":           "Number of spaces saved.",
+	"trip-details":          "Details saved. The programme shows them straight away.",
+	"booking-unchanged":     "Nothing changed: this was already done.",
+	"booking-waitlisted":    "On the wait list, and the email telling them so has been sent.",
+	"booking-cancelled":     "Booking cancelled. No email was sent; a recorded deposit stays on record.",
+	"booking-approved":      "Accepted, and the email asking for the deposit has been sent.",
+	"deposit-paid":          "Deposit recorded, and the email confirming the place has been sent.",
+	"deposit-updated":       "Deposit date changed. No email was sent.",
+	"deposit-cleared":       "Deposit record removed. No email was sent.",
+	"email-sent":            "Email sent.",
+	"payment-details-saved": "Saved. Every email sent to a member accepted from now on uses it.",
+	"prog-created":          "Programme created. It stays hidden until you release it.",
+	"prog-copied":           "Programme created with the previous year's events, moved to the same weekdays. Check the dates, organisers and deposit codes. It stays hidden until you release it.",
+	"prog-saved":            "Programme saved.",
+	"prog-published":        "The programme is released: the website now shows it.",
+	"prog-unpublished":      "The programme is withdrawn from the website and its timed release is cleared.",
+	"event-created":         "Added to the programme.",
+	"event-saved":           "Saved.",
+	"event-cancelled":       "Cancelled: it is no longer shown on the programme. To restore it, choose \"Including cancelled\" in this list.",
+	"event-restored":        "Restored.",
+	"cat-created":           "Folder created.",
+	"cat-saved":             "Folder saved.",
+	"cat-archived":          "Folder archived: it and everything in it are hidden from the library.",
+	"cat-restored":          "Folder restored.",
+	"doc-uploaded":          "Document uploaded.",
+	"doc-saved":             "Document saved.",
+	"doc-replaced":          "File replaced.",
+	"doc-archived":          "Document archived: it is hidden from the library; the file is kept.",
+	"doc-restored":          "Document restored.",
 }
 
-// flashErrors are fixed error messages selected by ?flash=.
-var flashErrors = map[string]string{
-	"booking-waitlisted-noemail":   "On the wait list, but the email could not be sent. Check the mail settings and tell the member yourself.",
-	"booking-waitlisted-noaddress": "On the wait list. No email was sent: this member has no email address on record.",
-	"booking-approved-noemail":     "Accepted, but the email could not be sent. Check the mail settings, then use \"Send again\" on the booking.",
+// flashInfos are fixed messages selected by ?flash= for an outcome that is
+// neither a plain success nor a failure: the change was saved and, as chosen
+// or because there is no address to write to, no email was sent.
+var flashInfos = map[string]string{
+	"booking-approved-skipped":     "Accepted. No email was sent, as you chose. To send it later, use \"Send again\" on the booking.",
+	"booking-waitlisted-skipped":   "On the wait list. No email was sent, as you chose.",
+	"deposit-paid-skipped":         "Deposit recorded. No email was sent, as you chose. To send it later, use \"Send again\" on the booking.",
 	"booking-approved-noaddress":   "Accepted. No email was sent: this member has no email address on record.",
-	"deposit-paid-noemail":         "Deposit recorded, but the email could not be sent. Use \"Send again\" on the booking.",
+	"booking-waitlisted-noaddress": "On the wait list. No email was sent: this member has no email address on record.",
 	"deposit-paid-noaddress":       "Deposit recorded. No email was sent: this member has no email address on record.",
-	"email-sent-noemail":           "The email could not be sent. Check the mail settings and try again.",
-	"self-lockout":                 "You cannot remove your own admin access. Ask another admin to change it.",
-	"choose-role":                  "Choose a role before sending an invitation.",
-	"link-conflict":                "This login or member record is already linked to another one. Fix the link with `membership user link` first.",
-	"no-email":                     "This member has no primary email address, so they cannot have a login.",
-	"bad-email":                    "Please enter a valid email address.",
-	"invite-failed":                "The access was saved, but the invitation email could not be sent. Check the mail settings and try again.",
+}
+
+// flashErrors are fixed error messages selected by ?flash=: something failed.
+var flashErrors = map[string]string{
+	"booking-waitlisted-noemail": "On the wait list, but the email could not be sent. Check the mail settings and tell the member yourself.",
+	"booking-approved-noemail":   "Accepted, but the email could not be sent. Check the mail settings, then use \"Send again\" on the booking.",
+	"deposit-paid-noemail":       "Deposit recorded, but the email could not be sent. Use \"Send again\" on the booking.",
+	"email-sent-noemail":         "The email could not be sent. Check the mail settings and try again.",
+	"self-lockout":               "You cannot remove your own admin access. Ask another admin to change it.",
+	"choose-role":                "Choose a role before sending an invitation.",
+	"link-conflict":              "This login or member record is already linked to another one. Fix the link with `membership user link` first.",
+	"no-email":                   "This member has no primary email address, so they cannot have a login.",
+	"bad-email":                  "Please enter a valid email address.",
+	"invite-failed":              "The access was saved, but the invitation email could not be sent. Check the mail settings and try again.",
 }
 
 // navFor maps a page template to its sidebar entry.
@@ -339,15 +345,16 @@ var navFor = map[string]string{"users": "users", "members": "members", "member":
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name, title string, data any) {
 	pg := page{
-		Title:    title,
-		Nav:      navFor[name],
-		Status:   status,
-		P:        principalFrom(r.Context()),
-		CSRF:     s.csrfToken(w, r),
-		Flash:    flashes[r.URL.Query().Get("flash")],
-		FlashErr: flashErrors[r.URL.Query().Get("flash")],
-		Base:     s.opt.BasePath,
-		Data:     data,
+		Title:     title,
+		Nav:       navFor[name],
+		Status:    status,
+		P:         principalFrom(r.Context()),
+		CSRF:      s.csrfToken(w, r),
+		Flash:     flashes[r.URL.Query().Get("flash")],
+		FlashErr:  flashErrors[r.URL.Query().Get("flash")],
+		FlashInfo: flashInfos[r.URL.Query().Get("flash")],
+		Base:      s.opt.BasePath,
+		Data:      data,
 	}
 	if d, ok := data.(memberData); ok && d.New {
 		pg.Nav = "new"
