@@ -275,13 +275,26 @@ func TestConfirmationEditOrSkipEmail(t *testing.T) {
 		return f
 	}
 
-	// An empty or oversized message is refused, with the text kept in the box.
+	// An empty, oversized or undecodable message is refused, with the text kept in the box.
 	d := digest(trip+"/bookings", ada, add)
 	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", "  \r\n ")); w.Code != 422 || !strings.Contains(w.Body.String(), "The message is empty") || len(e.fp.bookings) != 0 {
 		t.Errorf("empty message: %d", w.Code)
 	}
 	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", strings.Repeat("x", maxEmailText+1))); w.Code != 422 || !strings.Contains(w.Body.String(), "too long") || len(e.fp.bookings) != 0 {
 		t.Errorf("long message: %d", w.Code)
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", "My own words \xff\xfe")); w.Code != 422 || !strings.Contains(w.Body.String(), "cannot be sent") || len(e.fp.bookings) != 0 {
+		t.Errorf("message that is not UTF-8: %d", w.Code)
+	}
+	if w := e.do(t, "POST", trip+"/bookings", ada, with(add, d, "email_text", "Kept <b>in</b> the box\n"+strings.Repeat("x", maxEmailText))); !strings.Contains(w.Body.String(), "Kept &lt;b&gt;in&lt;/b&gt; the box") {
+		t.Error("a refused message stays in the box, escaped")
+	}
+	// A confirmation that is not this email's saves and sends nothing, reworded or skipped.
+	for _, action := range []string{"send", "skip"} {
+		if w := e.do(t, "POST", trip+"/bookings", ada, with(add, "0123456789abcdef01234567", "email_text", "Other words", "email_action", action)); w.Code != 200 ||
+			!strings.Contains(w.Body.String(), "has changed since you were shown it") || len(e.fp.bookings) != 0 || len(e.fs.sent()) != 0 {
+			t.Errorf("stale confirmation with %s: %d", action, w.Code)
+		}
 	}
 	// The dive manager's own wording is what is sent, as plain text.
 	own := "Hi Dee,\r\n\r\nYou are on the trip. Pay me in cash on the day.\r\n\r\nAda"
@@ -344,7 +357,7 @@ func TestConfirmationEditOrSkipEmail(t *testing.T) {
 		t.Error("the resend page offers the text to edit and no way to skip")
 	}
 	if w := e.do(t, "POST", again, tess, with(resend, digest(again, tess, resend), "email_action", "skip", "email_text", "Deposit received, thank you.")); w.Code != 303 ||
-		len(e.fs.sent()) != 3 || e.fs.sent()[2].Text != "Deposit received, thank you.\n" {
+		len(e.fs.sent()) != 3 || e.fs.sent()[2].Text != "Deposit received, thank you.\n" || e.fs.sent()[2].HTML != "" {
 		t.Errorf("resend: %d, %d emails", w.Code, len(e.fs.sent()))
 	}
 }

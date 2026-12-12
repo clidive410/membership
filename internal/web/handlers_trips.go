@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 
@@ -365,9 +366,13 @@ func (s *Server) confirmEmail(w http.ResponseWriter, r *http.Request, t *program
 			}
 		case len(text) > maxEmailText:
 			errMsg = "The message is too long."
+		case !utf8.ValidString(text) || strings.ContainsRune(text, 0):
+			errMsg = "The message has characters that cannot be sent. Please type it again."
 		default:
 			msg.Text, msg.HTML = text+"\n", ""
-			s.opt.Log.Info("booking email reworded before sending", "trip", t.ID, "to", msg.To, "by", principalFrom(r.Context()).UserID)
+			// Not the address: it is personal data. The "booking email sent"
+			// line that follows a successful send names the booking.
+			s.opt.Log.Info("booking email reworded on the confirmation page", "trip", t.ID, "by", principalFrom(r.Context()).UserID)
 			return emailPlan{msg: &msg}, true
 		}
 	} else if got != "" {
