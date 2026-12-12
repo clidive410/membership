@@ -217,9 +217,6 @@ func mustParseTemplates(base string, loc *time.Location) map[string]*pageTemplat
 		},
 		// dayDate formats a day as "Sat 10 Oct 2027".
 		"dayDate": func(t time.Time) string { return t.Format("Mon 2 Jan 2006") },
-		// emailRows is the height of the box that shows an email's text:
-		// its lines and some more for those that wrap, within limits.
-		"emailRows": func(text string) int { return min(max(strings.Count(text, "\n")+6, 12), 40) },
 		// pounds formats an amount as "£350" or "£45.50"; "" when not set.
 		"pounds": func(m members.Money) string {
 			if !m.Valid {

@@ -247,5 +247,7 @@ fieldset[disabled] .card-body { background: var(--tblr-bg-surface-secondary, #f9
 /* Trips: short inputs, and the email shown before it is sent. */
 .deposit-date { max-width: 8.5rem; }
 .spaces-input { max-width: 6rem; }
-/* The email on the confirmation page, in a box to edit. */
-.email-edit { max-width: 46rem; line-height: 1.5; }
+/* The email on the confirmation page, in a box to edit: as wide as the card
+   and about 60% of the screen high, so that the buttons under it are within
+   reach on a phone too; a longer message scrolls inside it. */
+.email-edit { height: 60vh; min-height: 14rem; line-height: 1.5; }
