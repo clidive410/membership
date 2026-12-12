@@ -135,7 +135,7 @@ func TestDiveManagerNotOnOwnTrip(t *testing.T) {
 	ada, admin, tess := e.fa.session("ada@example.org"), e.fa.session("admin@example.org"), e.fa.session("tess@example.org")
 	body := e.do(t, "GET", trip, ada, nil).Body.String()
 	for _, want := range []string{`id="organiser-gap"`, "You are not on this trip", `name="member_id" value="1"`, `name="note" value="Dive manager"`,
-		`name="as" value="approved"`, "Add myself…", "which asks for the deposit,"} {
+		`name="as" value="approved"`, "Add myself…", "does not take a space for you."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the dive manager's trip page lacks %q", want)
 		}

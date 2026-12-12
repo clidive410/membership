@@ -30,8 +30,7 @@
     <div class="flex-fill">
       <h2 class="alert-title h4 mb-1">You are not on this trip</h2>
       <div class="text-body">Being its {{lower $d.Kind.OrganiserLabel}} does not take a space for you.
-        {{if $full}}The trip is full: raise the number of spaces to add yourself.
-        {{else}}Add yourself like any other member: you will see the acceptance email{{if $d.HasDeposit}}, which asks for the deposit,{{end}} before it is sent.{{end}}</div>
+        {{if $full}}The trip is full: raise the number of spaces to add yourself.{{end}}</div>
     </div>
     {{if not $full}}<form method="post" action="{{$d.Path}}/bookings" class="flex-shrink-0 mt-3 mt-md-0">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="member_id" value="{{$d.AddSelf}}"><input type="hidden" name="note" value="{{$d.Kind.OrganiserLabel}}">
