@@ -207,6 +207,26 @@ func TestDiveManagerNotOnFullTrip(t *testing.T) {
 	}
 }
 
+// Those who run a trip are pointed to the website's pages for dive managers.
+func TestDiveManagerResources(t *testing.T) {
+	e := newTripEnv(t)
+	for who, want := range map[string]bool{"ada@example.org": true, "dora@example.org": true, "admin@example.org": true, "tess@example.org": false} {
+		body := e.do(t, "GET", trip, e.fa.session(who), nil).Body.String()
+		has := strings.Contains(body, "Dive manager resources") &&
+			strings.Contains(body, `href="https://www.clidive.org/diving/dm-support/planning-dive-trips/" target="_blank" rel="noopener"`) &&
+			strings.Contains(body, `href="https://www.clidive.org/diving/dm-support/"`) && strings.Contains(body, "Booking Policy")
+		if has != want {
+			t.Errorf("%s: resources shown = %v, want %v", who, has, want)
+		}
+	}
+	// A kind without such pages has no card.
+	e.fp.progs[0].KindSlug = "training"
+	e.fp.kinds[1].UsesBookings = true
+	if body := e.do(t, "GET", trip, e.fa.session("admin@example.org"), nil); body.Code != 200 || strings.Contains(body.Body.String(), "resources</h2>") {
+		t.Errorf("a kind without guides shows the card: %d", body.Code)
+	}
+}
+
 // The dive manager edits the description of their own trip; the rest of the
 // programme stays with the Diving Officer.
 func TestDiveManagerEditsDetails(t *testing.T) {

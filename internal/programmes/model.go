@@ -68,6 +68,31 @@ func (k *Kind) SitePreviewURL(year int) string {
 	return page + "?programme=" + strconv.Itoa(year)
 }
 
+// Guide is a page of the website written for the organisers of events.
+type Guide struct {
+	Title string
+	URL   string
+	About string // what it is for, in a line
+}
+
+// organiserGuides are the website pages for the organisers of a kind's
+// events, by slug, the one to read first at the top. They are members'
+// pages: the reader has to be signed in on the website.
+var organiserGuides = map[string][]Guide{
+	"dive": {
+		{"Planning Dive Trips", "https://www.clidive.org/diving/dm-support/planning-dive-trips/",
+			"Start here: the trip checklist, trip finances and the roles that support you."},
+		{"Booking Policy", sitePages["dive"],
+			"Linked at the top of the Dive Programme. Worth sharing with the people who book."},
+		{"All dive manager resources", "https://www.clidive.org/diving/dm-support/",
+			"Boats and van, planning the diving, the dive site directory and the Diving Policy."},
+	},
+}
+
+// OrganiserGuides returns the website pages for the organisers of this
+// kind's events; none for a kind that has no such pages.
+func (k *Kind) OrganiserGuides() []Guide { return organiserGuides[k.Slug] }
+
 // Programme is one kind's list of events for one year.
 type Programme struct {
 	ID           int64
