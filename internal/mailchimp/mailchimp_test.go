@@ -286,3 +286,13 @@ func TestApplyKeepsTargets(t *testing.T) {
 		t.Errorf("%d targets left, %v", len(want), err) // the schedule compares with them later
 	}
 }
+
+func TestNetworkErrorHidesContact(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close() // connections are refused
+	c := &Client{BaseURL: srv.URL, APIKey: "secret-us1", AudienceID: "aud", HTTP: srv.Client()}
+	err := c.SetTags(t.Context(), "a@example.org", []string{TagSiren}, nil)
+	if err == nil || strings.Contains(err.Error(), "/members/") || strings.Contains(err.Error(), "secret") {
+		t.Errorf("err = %v", err)
+	}
+}
