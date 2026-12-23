@@ -17,46 +17,9 @@ import (
 	"github.com/clidive410/membership/internal/members"
 )
 
-var today = time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC)
-
-func date(y int, m time.Month, d int) sql.NullTime {
-	return sql.NullTime{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
-}
-
 func member(id, typeID int64, email string) members.Member {
 	return members.Member{ID: id, FirstName: "First" + strconv.FormatInt(id, 10), LastName: "Last", Email1: email, Email1Use: true,
 		TypeID: sql.NullInt64{Int64: typeID, Valid: typeID != 0}}
-}
-
-func TestTagFor(t *testing.T) {
-	past, future := date(2026, 12, 22), date(2027, 3, 31)
-	for _, tc := range []struct {
-		name   string
-		typeID int64
-		expiry sql.NullTime
-		want   string
-	}{
-		{"annual", members.TypeAnnual, future, TagActive},
-		{"annual, last day", members.TypeAnnual, date(2026, 12, 23), TagActive},
-		{"annual, expired", members.TypeAnnual, past, ""},
-		{"three month", members.TypeThreeMonth, future, TagActive},
-		{"standing order, old expiry", members.TypeStandingOrder, past, TagActive},
-		{"no type, no expiry", 0, sql.NullTime{}, TagActive},
-		{"social", members.TypeSocial, sql.NullTime{}, TagSocial},
-		{"social, expired", members.TypeSocial, past, ""},
-		{"honorary", members.TypeHonorary, sql.NullTime{}, TagSocial},
-		{"lapsed", members.TypeLapsed, future, ""},
-	} {
-		m := member(1, tc.typeID, "a@example.org")
-		m.MembershipExpiry = tc.expiry
-		if got := TagFor(&m, today); got != tc.want {
-			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
-		}
-		m.DeletedAt = past
-		if got := TagFor(&m, today); got != "" {
-			t.Errorf("%s, archived: %q", tc.name, got)
-		}
-	}
 }
 
 func TestTargets(t *testing.T) {
@@ -64,11 +27,12 @@ func TestTargets(t *testing.T) {
 	couple.Email2, couple.Email2Use = "second@example.org", true
 	unticked := member(3, members.TypeAnnual, "unticked@example.org")
 	unticked.Email1Use = false
-	got := targets([]members.Member{couple, member(2, members.TypeAnnual, "shared@example.org"), unticked,
-		member(4, members.TypeSocial, "SHARED@example.org"), member(5, members.TypeAnnual, "not an address")}, today)
-	if len(got) != 2 || got["shared@example.org"].tag != TagActive || got["shared@example.org"].memberID != 2 ||
+	s := &Syncer{Members: memberList{couple, member(2, members.TypeAnnual, "shared@example.org"), unticked,
+		member(4, members.TypeHonorary, "SHARED@example.org"), member(5, members.TypeAnnual, "not an address")}}
+	got, err := s.targets(t.Context())
+	if err != nil || len(got) != 2 || got["shared@example.org"].tag != TagActive || got["shared@example.org"].memberID != 2 ||
 		got["second@example.org"].tag != TagSocial {
-		t.Errorf("targets = %+v", got)
+		t.Errorf("targets = %+v, %v", got, err)
 	}
 }
 
@@ -176,10 +140,19 @@ func (f *fakeAPI) list(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"members": page, "total_items": len(all)})
 }
 
+// memberList answers the filters in groups. The real ones, in SQL, are
+// covered by TestMailchimpTags in internal/integration.
 type memberList []members.Member
 
-func (l memberList) ListMembers(context.Context, members.Filter) ([]members.Member, error) {
-	return l, nil
+func (l memberList) ListMembers(_ context.Context, f members.Filter) ([]members.Member, error) {
+	var out []members.Member
+	for _, m := range l {
+		social := m.TypeID.Int64 == members.TypeSocial || m.TypeID.Int64 == members.TypeHonorary
+		if !m.Archived() && (f.TypeID == m.TypeID.Int64 || f.TypeID == 0 && f.Status == members.StatusCurrent && !social) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }
 
 func newSync(t *testing.T, list ...members.Member) (*fakeAPI, *Syncer, *bytes.Buffer) {
@@ -188,11 +161,13 @@ func newSync(t *testing.T, list ...members.Member) (*fakeAPI, *Syncer, *bytes.Bu
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
 	var log bytes.Buffer
-	return api, &Syncer{Members: memberList(list), Log: slog.New(slog.NewTextHandler(&log, nil)), Now: func() time.Time { return today },
+	return api, &Syncer{Members: memberList(list), Log: slog.New(slog.NewTextHandler(&log, nil)),
 		Client: &Client{BaseURL: srv.URL, APIKey: "secret-us1", AudienceID: "aud", HTTP: srv.Client()}}, &log
 }
 
 func TestRun(t *testing.T) {
+	left := member(7, members.TypeAnnual, "left-club@example.org")
+	left.DeletedAt = sql.NullTime{Time: time.Now(), Valid: true}
 	api, s, _ := newSync(t,
 		member(1, members.TypeAnnual, "new@example.org"),
 		member(2, members.TypeSocial, "social@example.org"),
@@ -200,12 +175,12 @@ func TestRun(t *testing.T) {
 		member(4, members.TypeAnnual, "left-list@example.org"),
 		member(5, members.TypeAnnual, "archived@example.org"),
 		member(6, members.TypeHonorary, "was-active@example.org"),
-		member(7, members.TypeLapsed, "lapsed@example.org"))
+		left)
 	api.add("known@example.org", "subscribed", "Newsletter")
 	api.add("left-list@example.org", "unsubscribed")
 	api.add("archived@example.org", statusArchived)
 	api.add("was-active@example.org", "subscribed", TagActive, "Boat")
-	api.add("lapsed@example.org", "subscribed", "Newsletter", TagActive)
+	api.add("left-club@example.org", "subscribed", "Newsletter", TagActive)
 	api.add("stranger@example.org", "subscribed", "Newsletter")
 	want := Result{Active: 4, Social: 2, Added: 2, Tagged: 5, Untagged: 1, SkippedArchived: 1}
 
@@ -228,7 +203,7 @@ func TestRun(t *testing.T) {
 		"left-list@example.org":  {Status: "unsubscribed", Tags: []string{TagActive}},
 		"archived@example.org":   {Status: statusArchived},
 		"was-active@example.org": {Status: "subscribed", Tags: []string{"Boat", TagSocial}},
-		"lapsed@example.org":     {Status: "subscribed", Tags: []string{"Newsletter"}},
+		"left-club@example.org":  {Status: "subscribed", Tags: []string{"Newsletter"}},
 		"stranger@example.org":   {Status: "subscribed", Tags: []string{"Newsletter"}},
 	} {
 		if c := api.get(email); c == nil || c.Status != want.Status || !slices.Equal(c.Tags, want.Tags) {

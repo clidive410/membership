@@ -20,19 +20,16 @@ const (
 
 var managedTags = []string{TagActive, TagSocial}
 
-// TagFor returns the tag of a member, or "" for someone who is not a current
-// member: archived, of the Lapsed type, or with an expiry date in the past.
-// The expiry date of standing-order members is ignored, because it is not
-// kept up to date while they go on paying.
-func TagFor(m *members.Member, today time.Time) string {
-	typeID := m.TypeID.Int64 // 0 when no type is set
-	if m.Archived() || typeID == members.TypeLapsed || (typeID != members.TypeStandingOrder && m.Expired(today)) {
-		return ""
-	}
-	if typeID == members.TypeSocial || typeID == members.TypeHonorary {
-		return TagSocial
-	}
-	return TagActive
+// groups says who gets which tag, as filters of the portal's member list. An
+// address of members in several groups gets the tag of the first.
+var groups = []struct {
+	tag    string
+	filter members.Filter
+}{
+	// Exactly the default member list, /admin/members?status=current.
+	{TagActive, members.Filter{Status: members.StatusCurrent}},
+	{TagSocial, members.Filter{Status: members.StatusNotArchived, TypeID: members.TypeSocial}},
+	{TagSocial, members.Filter{Status: members.StatusNotArchived, TypeID: members.TypeHonorary}},
 }
 
 // MemberLister is the part of members.Store the sync reads.
@@ -45,7 +42,6 @@ type Syncer struct {
 	Members MemberLister
 	Client  *Client
 	Log     *slog.Logger
-	Now     func() time.Time
 	DryRun  bool // read both sides and count, change nothing
 }
 
@@ -73,31 +69,30 @@ type target struct {
 
 // targets returns the addresses to tag, keyed by lower-cased address. As in
 // the portal's email lists, an address counts only when it is ticked for
-// mailing. For an address of several members, TagActive wins.
-func targets(list []members.Member, today time.Time) map[string]target {
+// mailing.
+func (s *Syncer) targets(ctx context.Context) (map[string]target, error) {
 	out := map[string]target{}
-	for i := range list {
-		m := &list[i]
-		tag := TagFor(m, today)
-		if tag == "" {
-			continue
+	for _, g := range groups {
+		list, err := s.Members.ListMembers(ctx, g.filter)
+		if err != nil {
+			return nil, err
 		}
-		for _, e := range []struct {
-			addr string
-			use  bool
-		}{{m.Email1, m.Email1Use}, {m.Email2, m.Email2Use}} {
-			addr := strings.TrimSpace(e.addr)
-			if !e.use || !members.LooksLikeEmail(addr) {
-				continue
+		for i := range list {
+			m := &list[i]
+			for _, e := range []struct {
+				addr string
+				use  bool
+			}{{m.Email1, m.Email1Use}, {m.Email2, m.Email2Use}} {
+				addr := strings.TrimSpace(e.addr)
+				key := strings.ToLower(addr)
+				if _, dup := out[key]; dup || !e.use || !members.LooksLikeEmail(addr) {
+					continue
+				}
+				out[key] = target{memberID: m.ID, email: addr, firstName: m.FirstName, lastName: m.LastName, tag: g.tag}
 			}
-			key := strings.ToLower(addr)
-			if old, ok := out[key]; ok && (old.tag == TagActive || tag == old.tag) {
-				continue
-			}
-			out[key] = target{memberID: m.ID, email: addr, firstName: m.FirstName, lastName: m.LastName, tag: tag}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // Run brings the audience up to date. It never changes the subscription of a
@@ -106,14 +101,9 @@ func targets(list []members.Member, today time.Time) map[string]target {
 // next one.
 func (s *Syncer) Run(ctx context.Context) (Result, error) {
 	var res Result
-	list, err := s.Members.ListMembers(ctx, members.Filter{Status: members.StatusNotArchived})
+	want, err := s.targets(ctx)
 	if err != nil {
 		return res, err
-	}
-	want := targets(list, s.Now())
-	if len(want) == 0 {
-		// An empty or broken database must not strip the tags from everyone.
-		return res, errors.New("no current member has an address for mailing; not touching Mailchimp")
 	}
 	for _, t := range want {
 		if t.tag == TagActive {
@@ -121,6 +111,10 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		} else {
 			res.Social++
 		}
+	}
+	if res.Active == 0 {
+		// An empty or broken database must not strip the tags from everyone.
+		return res, errors.New("no current member has an address for mailing; not touching Mailchimp")
 	}
 
 	contacts, err := s.Client.Contacts(ctx, "")
@@ -145,7 +139,7 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 			continue
 		}
 		key := strings.ToLower(c.Email)
-		t := want[key] // no tag when the address is not a current member's
+		t := want[key] // no tag when the address is nobody's in groups
 		delete(want, key)
 		var add, remove []string
 		for _, tag := range managedTags {

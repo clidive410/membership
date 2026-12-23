@@ -575,16 +575,17 @@ address gets one of two tags:
 
 | Tag | Members |
 |-----|---------|
-| `Active Members` | Annual, Standing Order, 3 Month, and members without a type |
-| `Social and Honorary Members` | Social and Honorary |
+| `Active Members` | The default member list (`/admin/members?status=current`): not archived, and not Social or Honorary |
+| `Social and Honorary Members` | Social and Honorary, not archived |
 
-To write to everyone, send to both tags.
+Members-only mailings go to `Active Members`. The Siren goes to contacts with
+either tag.
 
-- **Not current, so no tag:** archived members, the Lapsed type, and members
-  whose Clidive expiry has passed. The expiry of Standing Order members is
-  ignored, because it is not kept up to date while they go on paying.
+- **Active Members uses the member list's own query**, so the two always
+  agree. The list includes the Lapsed type and members whose Clidive expiry
+  has passed, so they are tagged too: archive a member who has left.
 - **Addresses:** those ticked "use for mailing lists", as in the email lists.
-- **Someone who stops being a member** loses the tag and stays in the
+- **Someone who is archived** loses the tag and stays in the
   audience. The sync never deletes or unsubscribes a contact.
 - **Someone who unsubscribed** gets the tag but stays unsubscribed, so
   Mailchimp does not write to them. A contact archived in Mailchimp is left

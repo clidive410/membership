@@ -28,7 +28,7 @@ func newMailchimpSync(store *members.Store, getenv config.Getenv, log *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &mailchimp.Syncer{Members: store, Client: client, Log: log, Now: func() time.Time { return time.Now().UTC() }}, nil
+	return &mailchimp.Syncer{Members: store, Client: client, Log: log}, nil
 }
 
 func mailchimpCmd(ctx context.Context, args []string, out io.Writer) error {
