@@ -571,23 +571,21 @@ Every change is in the audit log, against the member it concerns.
 
 With `MAILCHIMP_API_KEY` and `MAILCHIMP_AUDIENCE_ID` set, `serve` copies the
 current members to the Mailchimp audience at start and then every hour. Each
-address gets one of two tags:
+address gets a tag for each mailing it should receive, so active members
+have both:
 
 | Tag | Members |
 |-----|---------|
+| `Siren` | Everyone not archived: active, Social and Honorary members |
 | `Active Members` | The default member list (`/admin/members?status=current`): not archived, and not Social or Honorary |
-| `Social and Honorary Members` | Social and Honorary, not archived |
-
-Members-only mailings go to `Active Members`. The Siren goes to contacts with
-either tag.
 
 - **Active Members uses the member list's own query**, so the two always
   agree. The list includes the Lapsed type and members whose Clidive expiry
   has passed, so they are tagged too: archive a member who has left.
 - **Addresses:** those ticked "use for mailing lists", as in the email lists.
-- **Someone who is archived** loses the tag and stays in the
+- **Someone who is archived** loses both tags and stays in the
   audience. The sync never deletes or unsubscribes a contact.
-- **Someone who unsubscribed** gets the tag but stays unsubscribed, so
+- **Someone who unsubscribed** gets the tags but stays unsubscribed, so
   Mailchimp does not write to them. A contact archived in Mailchimp is left
   alone; unarchive it there to have it tagged.
 - Names are sent only when a contact is created. Other tags are never

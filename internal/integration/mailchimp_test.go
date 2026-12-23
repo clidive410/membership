@@ -44,8 +44,8 @@ func TestMailchimpTags(t *testing.T) {
 	add("social@example.org", members.TypeSocial, past)
 	add("honorary@example.org", members.TypeHonorary, sql.NullTime{})
 
-	// An empty audience that records the address and tag of each new contact.
-	tags, emails := map[string]string{}, map[string]string{}
+	// An empty audience that records the address and tags of each new contact.
+	got, emails := map[string][]string{}, map[string]string{} // got: addresses by tag
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPut:
@@ -57,7 +57,9 @@ func TestMailchimpTags(t *testing.T) {
 		case http.MethodPost:
 			var in struct{ Tags []struct{ Name string } }
 			json.NewDecoder(r.Body).Decode(&in)
-			tags[emails[strings.TrimSuffix(r.URL.Path, "/tags")]] = in.Tags[0].Name
+			for _, tag := range in.Tags {
+				got[tag.Name] = append(got[tag.Name], emails[strings.TrimSuffix(r.URL.Path, "/tags")])
+			}
 		}
 		io.WriteString(w, "{}")
 	}))
@@ -68,10 +70,6 @@ func TestMailchimpTags(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := map[string][]string{}
-	for email, tag := range tags {
-		got[tag] = append(got[tag], email)
-	}
 	var current []string
 	list, err := store.ListMembers(f.ctx, members.Filter{Status: members.ParseStatus("current")})
 	if err != nil {
@@ -87,7 +85,9 @@ func TestMailchimpTags(t *testing.T) {
 	if len(current) != 6 || !slices.Equal(got[mailchimp.TagActive], current) {
 		t.Errorf("active: %v, member list: %v", got[mailchimp.TagActive], current)
 	}
-	if want := []string{"honorary@example.org", "social@example.org"}; !slices.Equal(got[mailchimp.TagSocial], want) {
-		t.Errorf("social: %v, want %v", got[mailchimp.TagSocial], want)
+	siren := append(current, "honorary@example.org", "social@example.org")
+	slices.Sort(siren)
+	if !slices.Equal(got[mailchimp.TagSiren], siren) {
+		t.Errorf("siren: %v, want %v", got[mailchimp.TagSiren], siren)
 	}
 }

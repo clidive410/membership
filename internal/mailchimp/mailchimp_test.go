@@ -30,8 +30,9 @@ func TestTargets(t *testing.T) {
 	s := &Syncer{Members: memberList{couple, member(2, members.TypeAnnual, "shared@example.org"), unticked,
 		member(4, members.TypeHonorary, "SHARED@example.org"), member(5, members.TypeAnnual, "not an address")}}
 	got, err := s.targets(t.Context())
-	if err != nil || len(got) != 2 || got["shared@example.org"].tag != TagActive || got["shared@example.org"].memberID != 2 ||
-		got["second@example.org"].tag != TagSocial {
+	if err != nil || len(got) != 2 || got["shared@example.org"].memberID != 2 ||
+		!slices.Equal(got["shared@example.org"].tags, []string{TagSiren, TagActive}) ||
+		!slices.Equal(got["second@example.org"].tags, []string{TagSiren}) {
 		t.Errorf("targets = %+v, %v", got, err)
 	}
 }
@@ -179,10 +180,10 @@ func TestRun(t *testing.T) {
 	api.add("known@example.org", "subscribed", "Newsletter")
 	api.add("left-list@example.org", "unsubscribed")
 	api.add("archived@example.org", statusArchived)
-	api.add("was-active@example.org", "subscribed", TagActive, "Boat")
-	api.add("left-club@example.org", "subscribed", "Newsletter", TagActive)
+	api.add("was-active@example.org", "subscribed", TagSiren, TagActive, "Boat")
+	api.add("left-club@example.org", "subscribed", "Newsletter", TagSiren, TagActive)
 	api.add("stranger@example.org", "subscribed", "Newsletter")
-	want := Result{Active: 4, Social: 2, Added: 2, Tagged: 5, Untagged: 1, SkippedArchived: 1}
+	want := Result{Siren: 6, Active: 4, Added: 2, Tagged: 5, Untagged: 1, SkippedArchived: 1}
 
 	s.DryRun = true
 	if res, err := s.Run(t.Context()); err != nil || res != want {
@@ -197,12 +198,12 @@ func TestRun(t *testing.T) {
 		t.Errorf("run: %+v, %v", res, err)
 	}
 	for email, want := range map[string]Contact{
-		"new@example.org":        {Status: "subscribed", Tags: []string{TagActive}},
-		"social@example.org":     {Status: "subscribed", Tags: []string{TagSocial}},
-		"known@example.org":      {Status: "subscribed", Tags: []string{"Newsletter", TagActive}},
-		"left-list@example.org":  {Status: "unsubscribed", Tags: []string{TagActive}},
+		"new@example.org":        {Status: "subscribed", Tags: []string{TagSiren, TagActive}},
+		"social@example.org":     {Status: "subscribed", Tags: []string{TagSiren}},
+		"known@example.org":      {Status: "subscribed", Tags: []string{"Newsletter", TagSiren, TagActive}},
+		"left-list@example.org":  {Status: "unsubscribed", Tags: []string{TagSiren, TagActive}},
 		"archived@example.org":   {Status: statusArchived},
-		"was-active@example.org": {Status: "subscribed", Tags: []string{"Boat", TagSocial}},
+		"was-active@example.org": {Status: "subscribed", Tags: []string{TagSiren, "Boat"}},
 		"left-club@example.org":  {Status: "subscribed", Tags: []string{"Newsletter"}},
 		"stranger@example.org":   {Status: "subscribed", Tags: []string{"Newsletter"}},
 	} {

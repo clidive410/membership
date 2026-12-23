@@ -12,24 +12,24 @@ import (
 	"github.com/clidive410/membership/internal/members"
 )
 
-// Tags kept by the sync. A contact has at most one of them.
+// Tags kept by the sync, one per mailing. Active members have both.
 const (
+	TagSiren  = "Siren"
 	TagActive = "Active Members"
-	TagSocial = "Social and Honorary Members"
 )
 
-var managedTags = []string{TagActive, TagSocial}
+var managedTags = []string{TagSiren, TagActive}
 
-// groups says who gets which tag, as filters of the portal's member list. An
-// address of members in several groups gets the tag of the first.
+// groups says who gets which tags, as filters of the portal's member list. An
+// address of several members gets the tags of them all.
 var groups = []struct {
-	tag    string
+	tags   []string
 	filter members.Filter
 }{
 	// Exactly the default member list, /admin/members?status=current.
-	{TagActive, members.Filter{Status: members.StatusCurrent}},
-	{TagSocial, members.Filter{Status: members.StatusNotArchived, TypeID: members.TypeSocial}},
-	{TagSocial, members.Filter{Status: members.StatusNotArchived, TypeID: members.TypeHonorary}},
+	{[]string{TagSiren, TagActive}, members.Filter{Status: members.StatusCurrent}},
+	{[]string{TagSiren}, members.Filter{Status: members.StatusNotArchived, TypeID: members.TypeSocial}},
+	{[]string{TagSiren}, members.Filter{Status: members.StatusNotArchived, TypeID: members.TypeHonorary}},
 }
 
 // MemberLister is the part of members.Store the sync reads.
@@ -47,7 +47,7 @@ type Syncer struct {
 
 // Result counts addresses, not members: a member may use two for mailing.
 type Result struct {
-	Active, Social  int // addresses that should have each tag
+	Siren, Active   int // addresses that should have each tag
 	Added           int // contacts created
 	Tagged          int // contacts given a tag, the new ones included
 	Untagged        int // contacts that only lost a tag
@@ -56,15 +56,15 @@ type Result struct {
 }
 
 func (r Result) String() string {
-	return fmt.Sprintf("active addresses: %d\nsocial and honorary addresses: %d\nadded: %d\ntagged: %d\nuntagged: %d\nskipped (archived in Mailchimp): %d\nrefused by Mailchimp: %d",
-		r.Active, r.Social, r.Added, r.Tagged, r.Untagged, r.SkippedArchived, r.Failed)
+	return fmt.Sprintf("Siren addresses: %d\nActive Members addresses: %d\nadded: %d\ntagged: %d\nuntagged: %d\nskipped (archived in Mailchimp): %d\nrefused by Mailchimp: %d",
+		r.Siren, r.Active, r.Added, r.Tagged, r.Untagged, r.SkippedArchived, r.Failed)
 }
 
 type target struct {
 	memberID            int64
 	email               string
 	firstName, lastName string
-	tag                 string
+	tags                []string
 }
 
 // targets returns the addresses to tag, keyed by lower-cased address. As in
@@ -85,10 +85,19 @@ func (s *Syncer) targets(ctx context.Context) (map[string]target, error) {
 			}{{m.Email1, m.Email1Use}, {m.Email2, m.Email2Use}} {
 				addr := strings.TrimSpace(e.addr)
 				key := strings.ToLower(addr)
-				if _, dup := out[key]; dup || !e.use || !members.LooksLikeEmail(addr) {
+				if !e.use || !members.LooksLikeEmail(addr) {
 					continue
 				}
-				out[key] = target{memberID: m.ID, email: addr, firstName: m.FirstName, lastName: m.LastName, tag: g.tag}
+				t, known := out[key]
+				if !known {
+					t = target{memberID: m.ID, email: addr, firstName: m.FirstName, lastName: m.LastName}
+				}
+				for _, tag := range g.tags {
+					if !slices.Contains(t.tags, tag) {
+						t.tags = append(t.tags, tag)
+					}
+				}
+				out[key] = t
 			}
 		}
 	}
@@ -106,10 +115,9 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		return res, err
 	}
 	for _, t := range want {
-		if t.tag == TagActive {
+		res.Siren++
+		if slices.Contains(t.tags, TagActive) {
 			res.Active++
-		} else {
-			res.Social++
 		}
 	}
 	if res.Active == 0 {
@@ -139,14 +147,14 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 			continue
 		}
 		key := strings.ToLower(c.Email)
-		t := want[key] // no tag when the address is nobody's in groups
+		t := want[key] // no tags when the address is nobody's in groups
 		delete(want, key)
 		var add, remove []string
 		for _, tag := range managedTags {
-			has := slices.Contains(c.Tags, tag)
-			if tag == t.tag && !has {
+			has, wanted := slices.Contains(c.Tags, tag), slices.Contains(t.tags, tag)
+			if wanted && !has {
 				add = append(add, tag)
-			} else if tag != t.tag && has {
+			} else if has && !wanted {
 				remove = append(remove, tag)
 			}
 		}
@@ -177,7 +185,7 @@ func (s *Syncer) Run(ctx context.Context) (Result, error) {
 		}
 		res.Added++
 		if !s.DryRun {
-			if ok, err := s.accepted(&res, t.memberID, s.Client.SetTags(ctx, t.email, []string{t.tag}, nil)); err != nil {
+			if ok, err := s.accepted(&res, t.memberID, s.Client.SetTags(ctx, t.email, t.tags, nil)); err != nil {
 				return res, err
 			} else if !ok {
 				continue
@@ -214,7 +222,7 @@ func (s *Syncer) RunEvery(ctx context.Context, interval time.Duration) {
 		if ctx.Err() != nil {
 			return
 		}
-		args := []any{"active", res.Active, "social", res.Social, "added", res.Added, "tagged", res.Tagged,
+		args := []any{"siren", res.Siren, "active", res.Active, "added", res.Added, "tagged", res.Tagged,
 			"untagged", res.Untagged, "skipped_archived", res.SkippedArchived, "refused", res.Failed}
 		if err != nil {
 			s.Log.Error("mailchimp: sync failed", append(args, "err", err)...)
