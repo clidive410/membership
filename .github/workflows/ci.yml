@@ -37,6 +37,10 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: go vet
         run: go vet ./...
+      # Fails on known vulnerabilities the code can reach, in the modules or
+      # in the standard library (fix: raise the module, or "go" in go.mod).
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - name: go test
         env:
           # Runs the MariaDB integration tests against the service container
