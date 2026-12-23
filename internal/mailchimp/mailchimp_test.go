@@ -183,7 +183,7 @@ func TestRun(t *testing.T) {
 	api.add("was-active@example.org", "subscribed", TagSiren, TagActive, "Boat")
 	api.add("left-club@example.org", "subscribed", "Newsletter", TagSiren, TagActive)
 	api.add("stranger@example.org", "subscribed", "Newsletter")
-	want := Result{Siren: 6, Active: 4, Added: 2, Tagged: 5, Untagged: 1, SkippedArchived: 1}
+	want := Result{Siren: 6, Active: 4, Added: 2, Tagged: 4, Untagged: 2, SkippedArchived: 1}
 
 	s.DryRun = true
 	if res, err := s.Run(t.Context()); err != nil || res != want {
