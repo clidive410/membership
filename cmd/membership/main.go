@@ -252,7 +252,7 @@ func serve(ctx context.Context, args []string) error {
 	if syncer, err := newMailchimpSync(memberStore, os.Getenv, log); err != nil {
 		log.Error("mailchimp: configuration incomplete; members are not synced", "err", err)
 	} else if syncer != nil {
-		go syncer.RunEvery(ctx, mailchimpInterval)
+		go syncer.RunOnChange(ctx)
 	}
 
 	errc := make(chan error, 1)

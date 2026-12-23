@@ -244,3 +244,45 @@ func TestRunStops(t *testing.T) {
 		t.Errorf("no members: %d changes, %v", api.writes, err)
 	}
 }
+
+func TestSchedule(t *testing.T) {
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) time.Time { return now.Add(d) }
+	siren := map[string]target{"a@example.org": {tags: []string{TagSiren}}}
+	both := map[string]target{"a@example.org": {tags: []string{TagSiren, TagActive}}}
+	other := map[string]target{"b@example.org": {tags: []string{TagSiren}}}
+	renamed := map[string]target{"a@example.org": {firstName: "New", tags: []string{TagSiren}}}
+	check := func(name string, s *schedule, when time.Duration, members map[string]target, want bool) {
+		t.Helper()
+		if got := s.due(at(when), members); got != want {
+			t.Errorf("%s: due = %v", name, got)
+		}
+	}
+
+	var s schedule
+	check("at start", &s, 0, siren, true)
+	s.done(now, siren, nil)
+	check("no change", &s, checkEvery, siren, false)
+	check("only a name changed", &s, checkEvery, renamed, false)
+	check("tag changed", &s, checkEvery, both, true)
+	check("address changed", &s, checkEvery, other, true)
+	check("a day later", &s, syncEvery, siren, true)
+
+	s.done(at(checkEvery), both, context.DeadlineExceeded)
+	check("just failed", &s, 2*checkEvery, both, false)
+	check("failed, changed back", &s, 2*checkEvery, siren, false)
+	check("retry", &s, checkEvery+retryAfter, siren, true) // even unchanged: the failed sync may have done a part
+	s.done(at(checkEvery+retryAfter), siren, nil)
+	check("after the retry", &s, 2*checkEvery+retryAfter, siren, false)
+}
+
+func TestApplyKeepsTargets(t *testing.T) {
+	_, s, _ := newSync(t, member(1, members.TypeAnnual, "a@example.org"))
+	want, err := s.targets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.apply(t.Context(), want); err != nil || len(want) != 1 {
+		t.Errorf("%d targets left, %v", len(want), err) // the schedule compares with them later
+	}
+}

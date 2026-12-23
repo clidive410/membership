@@ -31,7 +31,7 @@ Infrastructure lives in [`clidive410/infra`](https://github.com/clidive410/infra
   it at a set time; the WordPress site reads it from `/api/programmes`
   (see [Programmes](#programmes)).
 - Mailchimp: current members are added to the club's audience and tagged
-  every hour (see [Mailchimp](#mailchimp)).
+  when something changes (see [Mailchimp](#mailchimp)).
 - `migrate-legacy` imports the legacy `membership` tables idempotently.
 - `seed-dev` fills an empty scratch database with invented members for UI work.
 
@@ -570,7 +570,9 @@ Every change is in the audit log, against the member it concerns.
 ## Mailchimp
 
 With `MAILCHIMP_API_KEY` and `MAILCHIMP_AUDIENCE_ID` set, `serve` copies the
-current members to the Mailchimp audience at start and then every hour. Each
+current members to the Mailchimp audience: at start, within about 5 minutes
+of a change to who gets which tag, and once a day. The check every 5 minutes
+reads only the portal's database. A sync that fails is retried after an hour. Each
 address gets a tag for each mailing it should receive, so active members
 have both:
 
@@ -590,7 +592,7 @@ have both:
   alone; unarchive it there to have it tagged.
 - Names are sent only when a contact is created. Other tags are never
   touched. The two tags belong to the sync: a change made by hand in
-  Mailchimp is undone within the hour. They do not start automations.
+  Mailchimp is undone within a day. They do not start automations.
 - The log has counts and member ids, never addresses.
 
 `membership mailchimp sync -dry-run` counts what would change; without

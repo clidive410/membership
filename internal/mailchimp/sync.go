@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -109,11 +110,16 @@ func (s *Syncer) targets(ctx context.Context) (map[string]target, error) {
 // again changes nothing, so a run that stopped half-way is completed by the
 // next one.
 func (s *Syncer) Run(ctx context.Context) (Result, error) {
-	var res Result
 	want, err := s.targets(ctx)
 	if err != nil {
-		return res, err
+		return Result{}, err
 	}
+	return s.apply(ctx, want)
+}
+
+func (s *Syncer) apply(ctx context.Context, want map[string]target) (Result, error) {
+	var res Result
+	want = maps.Clone(want) // addresses are crossed off below
 	for _, t := range want {
 		res.Siren++
 		if slices.Contains(t.tags, TagActive) {
@@ -212,22 +218,60 @@ func (s *Syncer) accepted(res *Result, memberID int64, err error) (bool, error) 
 	return false, err
 }
 
-// RunEvery syncs now and then at every interval, until ctx is done.
-// Failures are logged; the next run tries again.
-func (s *Syncer) RunEvery(ctx context.Context, interval time.Duration) {
-	t := time.NewTicker(interval)
+// How often RunOnChange does what.
+const (
+	checkEvery = 5 * time.Minute // compare the members with the last sync; does not contact Mailchimp
+	syncEvery  = 24 * time.Hour  // sync even without a change, to undo edits made in Mailchimp
+	retryAfter = time.Hour       // wait after a sync that failed
+)
+
+// schedule remembers the last sync, to decide when the next one is due.
+type schedule struct {
+	synced   map[string]target // nil until a sync succeeds
+	syncedAt time.Time
+	failedAt time.Time // zero when the last sync succeeded
+}
+
+func (s *schedule) due(now time.Time, want map[string]target) bool {
+	if !s.failedAt.IsZero() {
+		return now.Sub(s.failedAt) >= retryAfter
+	}
+	return s.synced == nil || now.Sub(s.syncedAt) >= syncEvery ||
+		!maps.EqualFunc(want, s.synced, func(a, b target) bool { return slices.Equal(a.tags, b.tags) })
+}
+
+func (s *schedule) done(now time.Time, want map[string]target, err error) {
+	if err != nil {
+		s.failedAt = now
+		return
+	}
+	s.synced, s.syncedAt, s.failedAt = want, now, time.Time{}
+}
+
+// RunOnChange syncs now, soon after the addresses or their tags change, and
+// once a day, until ctx is done. It compares the result of the member
+// queries, so it notices a change however it was made. Failures are logged.
+func (s *Syncer) RunOnChange(ctx context.Context) {
+	var sched schedule
+	t := time.NewTicker(checkEvery)
 	defer t.Stop()
 	for {
-		res, err := s.Run(ctx)
-		if ctx.Err() != nil {
-			return
-		}
-		args := []any{"siren", res.Siren, "active", res.Active, "added", res.Added, "tagged", res.Tagged,
-			"untagged", res.Untagged, "skipped_archived", res.SkippedArchived, "refused", res.Failed}
-		if err != nil {
-			s.Log.Error("mailchimp: sync failed", append(args, "err", err)...)
-		} else {
-			s.Log.Info("mailchimp: synced", args...)
+		want, err := s.targets(ctx)
+		if err != nil && ctx.Err() == nil {
+			s.Log.Error("mailchimp: reading the members failed", "err", err)
+		} else if err == nil && sched.due(time.Now(), want) {
+			res, err := s.apply(ctx, want)
+			if ctx.Err() != nil {
+				return
+			}
+			sched.done(time.Now(), want, err)
+			args := []any{"siren", res.Siren, "active", res.Active, "added", res.Added, "tagged", res.Tagged,
+				"untagged", res.Untagged, "skipped_archived", res.SkippedArchived, "refused", res.Failed}
+			if err != nil {
+				s.Log.Error("mailchimp: sync failed", append(args, "err", err)...)
+			} else {
+				s.Log.Info("mailchimp: synced", args...)
+			}
 		}
 		select {
 		case <-ctx.Done():

@@ -8,15 +8,11 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"time"
 
 	"github.com/clidive410/membership/internal/config"
 	"github.com/clidive410/membership/internal/mailchimp"
 	"github.com/clidive410/membership/internal/members"
 )
-
-// mailchimpInterval is how often `serve` syncs the members to Mailchimp.
-const mailchimpInterval = time.Hour
 
 // newMailchimpSync returns nil when Mailchimp is not configured.
 func newMailchimpSync(store *members.Store, getenv config.Getenv, log *slog.Logger) (*mailchimp.Syncer, error) {
