@@ -133,6 +133,32 @@ func LoadOIDCClient(getenv Getenv) (*OIDCClient, error) {
 	return c, nil
 }
 
+// Mailchimp names the audience the members are synced to.
+type Mailchimp struct {
+	APIKey     string // MAILCHIMP_API_KEY (or _FILE); never log it
+	AudienceID string // MAILCHIMP_AUDIENCE_ID
+}
+
+// LoadMailchimp reads the Mailchimp settings. It returns (nil, nil) when
+// neither is set. Errors never fail the server: the caller logs them.
+func LoadMailchimp(getenv Getenv) (*Mailchimp, error) {
+	key, err := lookup(getenv, "MAILCHIMP_API_KEY")
+	if err != nil {
+		return nil, err
+	}
+	audience, err := lookup(getenv, "MAILCHIMP_AUDIENCE_ID")
+	if err != nil {
+		return nil, err
+	}
+	if key == "" && audience == "" {
+		return nil, nil
+	}
+	if key == "" || audience == "" {
+		return nil, errors.New("MAILCHIMP_API_KEY (or _FILE) and MAILCHIMP_AUDIENCE_ID must be set together")
+	}
+	return &Mailchimp{APIKey: key, AudienceID: audience}, nil
+}
+
 // OIDCIssuer returns the OpenID Connect issuer: BASE_URL without a trailing
 // slash. OIDC_ISSUER, if set, must name the same URL; a different value is
 // reported (and ignored) so that a typo cannot take the portal down.

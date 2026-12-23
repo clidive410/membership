@@ -6,6 +6,7 @@
 //	membership user <subcommand>       manage login users and roles
 //	membership oidc <subcommand>       OpenID Connect clients and signing keys
 //	membership documents import-legacy import the WordPress WP-Filebase library
+//	membership mailchimp sync          copy the current members to Mailchimp
 //	membership healthcheck             probe /healthz (Docker HEALTHCHECK)
 //	membership seed-dev                fill an empty scratch database with invented members
 package main
@@ -60,6 +61,7 @@ Commands:
   user             Manage users: invite, set-password, grant, revoke, link, disable, enable, list
   oidc             OpenID Connect provider: client create|list|rotate-secret|disable|ensure, rotate-keys
   documents        Document library: import-legacy (-catalog-dsn, -files-dir, -dry-run, -v)
+  mailchimp        Mailchimp audience: sync (-dry-run)
   healthcheck      Exit 0 if the local server's /healthz answers 200 (HEALTHCHECK_URL overrides)
   seed-dev         Insert invented members into an EMPTY database (-n 40, -seed 1)
   version          Print the version
@@ -86,6 +88,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return oidcCmd(ctx, args, stdout)
 	case "documents":
 		return documentsCmd(ctx, args, stdout)
+	case "mailchimp":
+		return mailchimpCmd(ctx, args, stdout)
 	case "healthcheck":
 		return healthcheck(ctx, os.Getenv)
 	case "seed-dev":
@@ -242,6 +246,14 @@ func serve(ctx context.Context, args []string) error {
 			}
 		}
 	}()
+
+	// Like the WordPress client, a wrong Mailchimp setting is logged and
+	// never stops the portal.
+	if syncer, err := newMailchimpSync(memberStore, os.Getenv, log); err != nil {
+		log.Error("mailchimp: configuration incomplete; members are not synced", "err", err)
+	} else if syncer != nil {
+		go syncer.RunOnChange(ctx)
+	}
 
 	errc := make(chan error, 1)
 	go func() {

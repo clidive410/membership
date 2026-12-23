@@ -30,6 +30,8 @@ Infrastructure lives in [`clidive410/infra`](https://github.com/clidive410/infra
   programme for a year, assigns a dive manager to each trip and releases
   it at a set time; the WordPress site reads it from `/api/programmes`
   (see [Programmes](#programmes)).
+- Mailchimp: current members are added to the club's audience and tagged
+  when something changes (see [Mailchimp](#mailchimp)).
 - `migrate-legacy` imports the legacy `membership` tables idempotently.
 - `seed-dev` fills an empty scratch database with invented members for UI work.
 
@@ -48,7 +50,7 @@ OpenID Connect provider. The UI uses the
 ## Layout
 
 ```
-cmd/membership/         CLI entrypoint: serve, migrate, migrate-legacy, user, oidc, documents, healthcheck
+cmd/membership/         CLI entrypoint: serve, migrate, migrate-legacy, user, oidc, documents, mailchimp, healthcheck
 internal/config/        environment configuration (NAME or NAME_FILE)
 internal/db/            connection setup and embedded SQL migrations (migrations/*.sql)
 internal/members/       domain model, field groups, diffs, MariaDB repository, audit log
@@ -57,6 +59,7 @@ internal/idp/           OpenID Connect provider: storage for zitadel/oidc, signi
 internal/legacy/        legacy field mapping and idempotent importer
 internal/documents/     document library: access rules, file storage, repository, WP-Filebase import
 internal/programmes/    programmes (dive, training) per year: kinds, events, release, copy to a new year
+internal/mailchimp/     Mailchimp API client and the member sync
 internal/export/        CSV export and email-list formatting
 internal/mail/          SMTP sending (STARTTLS) of the sign-in emails
 internal/web/           handlers, middleware, page and email templates, Tabler CSS and overrides (embedded)
@@ -147,6 +150,7 @@ contents are trimmed of surrounding whitespace. If both are set, `NAME` wins.
 | `DOCUMENTS_DIR`  | `/srv/clidive/data/documents` (`./data/documents` with `LOG_FORMAT=text`) | Where document files are stored. Must not be under a web root; must be writable by the service user. Created at start if possible; if not, the error is logged and the portal still serves (uploads and downloads fail). |
 | `DOCUMENTS_MAX_UPLOAD_MB` | `50`            | Upload size limit for documents (1 to 2048). |
 | `PROGRAMME_API_TOKEN` | (none)              | Bearer token (at least 32 characters, usually `PROGRAMME_API_TOKEN_FILE` from a Swarm secret) with which the WordPress site reads the members view of the programme API and previews unreleased programmes. Unset: the API serves the public view only. |
+| `MAILCHIMP_API_KEY`, `MAILCHIMP_AUDIENCE_ID` | (none) | Turn on the [Mailchimp](#mailchimp) sync (set both or neither). The key is usually given as `MAILCHIMP_API_KEY_FILE`; the audience ID is not a secret. |
 | `OIDC_ISSUER`    | (= `BASE_URL`)           | Optional. The OIDC issuer is always `BASE_URL`; a different value is logged and ignored. |
 | `OIDC_WORDPRESS_CLIENT_ID` | (none)         | When set, `serve` creates or updates this OIDC client after migrations (`membership oidc client ensure`); failures are logged, never fatal. |
 | `OIDC_WORDPRESS_CLIENT_SECRET` | (none)     | Its secret (at least 32 characters), usually `OIDC_WORDPRESS_CLIENT_SECRET_FILE` (Swarm secret). |
@@ -563,6 +567,37 @@ asking for a place in the portal, which nothing does yet.
 
 Every change is in the audit log, against the member it concerns.
 
+## Mailchimp
+
+With `MAILCHIMP_API_KEY` and `MAILCHIMP_AUDIENCE_ID` set, `serve` copies the
+current members to the Mailchimp audience: at start, within about 5 minutes
+of a change to who gets which tag, and once a day. The check every 5 minutes
+reads only the portal's database. A sync that fails is retried after an hour. Each
+address gets a tag for each mailing it should receive, so active members
+have both:
+
+| Tag | Members |
+|-----|---------|
+| `Siren` | Everyone not archived: active, Social and Honorary members |
+| `Active Members` | The default member list (`/admin/members?status=current`): not archived, and not Social or Honorary |
+
+- **Active Members uses the member list's own query**, so the two always
+  agree. The list includes the Lapsed type and members whose Clidive expiry
+  has passed, so they are tagged too: archive a member who has left.
+- **Addresses:** those ticked "use for mailing lists", as in the email lists.
+- **Someone who is archived** loses both tags and stays in the
+  audience. The sync never deletes or unsubscribes a contact.
+- **Someone who unsubscribed** gets the tags but stays unsubscribed, so
+  Mailchimp does not write to them. A contact archived in Mailchimp is left
+  alone; unarchive it there to have it tagged.
+- Names are sent only when a contact is created. Other tags are never
+  touched. The two tags belong to the sync: a change made by hand in
+  Mailchimp is undone within a day. They do not start automations.
+- The log has counts and member ids, never addresses.
+
+`membership mailchimp sync -dry-run` counts what would change; without
+`-dry-run` it syncs once.
+
 ## Member sign-in (email links)
 
 Members have no password. They sign in with a link sent to their primary
@@ -906,6 +941,7 @@ without a default.
 | `MIGRATE_ON_START` | `true`, or run the command `serve --migrate`. |
 | `DOCUMENTS_DIR` | `/srv/clidive/data/documents` (default), on a bind mount writable by uid 65532 (see [Documents](#infrastructure)). |
 | `DOCUMENTS_MAX_UPLOAD_MB` | `50` (default). |
+| `MAILCHIMP_API_KEY_FILE`, `MAILCHIMP_AUDIENCE_ID` | Optional, see [Mailchimp](#mailchimp). |
 
 All variables are described under [Configuration](#configuration).
 
