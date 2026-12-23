@@ -175,3 +175,18 @@ func TestOIDCIssuer(t *testing.T) {
 		t.Errorf("mismatch: %q %v", iss, err)
 	}
 }
+
+func TestLoadMailchimp(t *testing.T) {
+	if c, err := LoadMailchimp(env(nil)); c != nil || err != nil {
+		t.Errorf("unset: %+v, %v", c, err)
+	}
+	for _, name := range []string{"MAILCHIMP_API_KEY", "MAILCHIMP_AUDIENCE_ID"} {
+		if _, err := LoadMailchimp(env(map[string]string{name: "x"})); err == nil {
+			t.Errorf("only %s: no error", name)
+		}
+	}
+	c, err := LoadMailchimp(env(map[string]string{"MAILCHIMP_API_KEY": "k-us1", "MAILCHIMP_AUDIENCE_ID": "a"}))
+	if err != nil || c.APIKey != "k-us1" || c.AudienceID != "a" {
+		t.Errorf("%+v, %v", c, err)
+	}
+}
